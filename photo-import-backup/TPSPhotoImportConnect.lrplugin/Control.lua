@@ -59,7 +59,7 @@ function X.recover()
  end
  local catalog=App.activeCatalog();if C.key(catalog:getPath())~=C.key(pending.catalog)then error('Open the original TPS catalogue to recover its saved Develop settings.')end
  local state=X.call('STATUS',{EVENT=pending.event,TX=pending.tx})
- if state.STATE=='COMMITTING'then X.call('COMMIT',{EVENT=pending.event,TX=pending.tx})
+ if state.STATE=='COMMITTING'then local finished=X.call('COMMIT',{EVENT=pending.event,TX=pending.tx});if finished.STATE~='COMPLETE'then error('Publication is not complete; keep recovery settings and retry.')end
  elseif state.STATE~='COMPLETE'then X.call('ABORT',{EVENT=pending.event,TX=pending.tx});restoreSettings(catalog,pending)end
  M.prefs.pendingReplace=nil
  D.message('TPS recovery','Recovery completed. Temporary rollback files cleared.','info')
@@ -107,7 +107,8 @@ function X.run(restore)
   for _,p in ipairs(photos)do pending.photos[#pending.photos+1]={path=p:getRawMetadata('path'),settings=p:getDevelopSettings()}end
   M.prefs.pendingReplace=pending
   resetPhotos(catalog,photos)
-  X.call('APPLY',{EVENT=event,TX=tx});X.call('COMMIT',{EVENT=event,TX=tx})
+  local applied=X.call('APPLY',{EVENT=event,TX=tx});if applied.STATE~='APPLIED'then error('Replacement was interrupted; restore previous Develop settings before continuing.')end
+  local finished=X.call('COMMIT',{EVENT=event,TX=tx});if finished.STATE~='COMPLETE'then error('Publication did not complete; keep recovery settings.')end
   M.prefs.pendingReplace=nil
  end)
  if not ok then

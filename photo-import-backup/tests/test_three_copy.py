@@ -121,3 +121,10 @@ class ThreeTests(unittest.TestCase):
         orphan=Path(self.replacement.allocate()['stage']);(orphan/'owner.json').write_text(json.dumps(owner));Image.new('RGB',(40,40),'red').save(orphan/'new'/'unused.JPG')
         with patch('tps_backup.replacement.process_exited',return_value=True):self.assertEqual(self.replacement.cleanup_orphan_renders(),1)
         self.assertFalse(orphan.exists())
+    def test_foreign_workstation_cannot_abort_or_claim_recovery(self):
+        self.job();prep=self.prepare();other=Storage(self.root/'other-profile.db')
+        for key in ['backup1_path','backup2_path']:other.set_setting(key,self.store.get_setting(key))
+        foreign=Replacement(other,self.guard)
+        with self.assertRaisesRegex(BackupError,'original workstation'):foreign.abort(self.event,prep['tx'])
+        with self.assertRaisesRegex(BackupError,'original workstation'):foreign.pending(self.event)
+        self.assertTrue(Path(prep['stage']).exists());self.replacement.abort(self.event,prep['tx'])

@@ -59,7 +59,7 @@ local function ExportSession(spec)
  end}
 end
 local Progress=function()return {isCanceled=function()return cancel end,done=function()end}end
-local tempN=0;local stage=nil;local transaction=nil;local state='NONE';local old={};local originalFiles={};local resetFail=false;local guestBlock=false;local resetCount=0;local prepared=false
+local tempN=0;local stage=nil;local transaction=nil;local state='NONE';local old={};local originalFiles={};local resetFail=false;local guestBlock=false;local competingAbort=false;local resetCount=0;local prepared=false
 for _,name in ipairs(NAMES)do originalFiles[name]=fs[source..'/'..name]end
 local realGetenv=os.getenv;os.getenv=function(k)if k=='LOCALAPPDATA'then return '/profile'else return realGetenv(k)end end
 fs['/profile/TPSPhotoImportThreeCopyTEST/three-controller.tsv']='TPS-THREE-CONTROL-1\nhttp://127.0.0.1:8891/control\n'..string.rep('a',64)..'\n'
@@ -82,6 +82,7 @@ local Http={post=function(url,body,headers,timeout)
   if op=='RESTORE'then tempN=tempN+1;stage='/b1/.TPS-TEMP/'..tempN;dirs[stage]=true;dirs[stage..'/new']=true;dirs[stage..'/old']=true;for _,name in ipairs(names)do fs[stage..'/new/'..name]=originalFiles[name]end end
   prepared=true;transaction={names=names};state='PREPARED';old={};return 'OK\nTX\ttest-tx\nSTATE\tPREPARED\nSTAGE\t'..stage..'\n'
  elseif op=='APPLY'then
+  if competingAbort then state='ROLLED_BACK';prepared=false;return 'OK\nSTATE\tROLLED_BACK\n'end
   assert(resetCount>0 and prepared);for _,name in ipairs(transaction.names)do old[name]=fs[source..'/'..name];fs[stage..'/old/'..name]=old[name];fs[source..'/'..name]=fs[stage..'/new/'..name];fs[stage..'/new/'..name]=nil end;state='APPLIED';return 'OK\nSTATE\tAPPLIED\n'
  elseif op=='COMMIT'then assert(state=='APPLIED');state='COMPLETE';prepared=false;readySizes();clearStage();return 'OK\nSTATE\tCOMPLETE\n'
  elseif op=='STATUS'then return 'OK\nSTATE\t'..state..'\n'
@@ -134,6 +135,7 @@ wrongRender=true;msg=export();assert(msg.kind=='critical');wrongRender=false
 selected={existing[files[1]],existing[files[1]]};msg=export();assert(msg.kind=='critical')
 selected={existing[files[1]],existing[files[3]]};guestBlock=true;msg=export();assert(msg.kind=='critical'and fs[source..'/'..NAMES[1]]==original);guestBlock=false
 local saved=existing[files[1]].settings;resetFail=true;msg=export();assert(msg.kind=='critical'and not prefs.pendingReplace and existing[files[1]].settings==saved and fs[source..'/'..NAMES[1]]==original);resetFail=false
+selected={existing[files[1]],existing[files[3]]};competingAbort=true;msg=export();assert(msg.kind=='critical'and not prefs.pendingReplace and existing[files[1]].settings==saved and fs[source..'/'..NAMES[1]]==original);competingAbort=false
 selected={existing[files[1]],existing[files[3]]};msg=export();assert(msg.kind=='info',msg.text)
 assert(fs[source..'/'..NAMES[1]]=='edited:'..NAMES[1]:gsub('%.JPG$','.jpg'))
 assert(fs[source..'/'..NAMES[2]]==originalFiles[NAMES[2]])
