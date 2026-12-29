@@ -1,6 +1,7 @@
 """Read connection settings from the existing importer; never copy history/jobs."""
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 from .eventlog import DEFAULT_EVENTLOG_ENDPOINT
@@ -8,7 +9,7 @@ from .eventlog import DEFAULT_EVENTLOG_ENDPOINT
 
 def read_existing_connection(file):
     file=Path(file).resolve(strict=True)
-    with sqlite3.connect(file.as_uri()+'?mode=ro',uri=True) as db:
+    with closing(sqlite3.connect(file.as_uri()+'?mode=ro',uri=True)) as db:
         values={k:json.loads(v) for k,v in db.execute("SELECT key,value FROM settings WHERE key IN ('eventlog_url','eventlog_api_key')")}
     endpoint=str(values.get('eventlog_url') or DEFAULT_EVENTLOG_ENDPOINT).strip()
     key=str(values.get('eventlog_api_key') or '').strip()

@@ -139,6 +139,8 @@ def prepare_apply(stage,target,parent_pid=None):
     stage=Path(stage).resolve();target=Path(target)
     meta=json.loads((stage/'staged.json').read_text(encoding='utf-8'))
     payload=Path(meta['payload'])
+    if payload.is_symlink():raise UpdateError('The staged application cannot be a link.')
+    payload=payload.resolve()
     if payload.parent!=stage or payload.name!=APP_EXE or digest(payload)!=meta['sha256']:
         raise UpdateError('The staged update changed; check for updates again.')
     if target.is_symlink() or not target.is_file() or target.suffix.lower()!='.exe':
@@ -176,6 +178,8 @@ def apply_job(job_path,*,wait=True,restart=True):
         job=json.loads(job_path.read_text(encoding='utf-8'))
         if job.get('schema')!='TPS-APPLY-UPDATE-1':raise UpdateError('Invalid update job.')
         payload=Path(job['payload']);target=Path(job['target'])
+        if payload.is_symlink():raise UpdateError('The staged application cannot be a link.')
+        payload=payload.resolve()
         if payload.parent!=stage or payload.name!=APP_EXE or target.suffix.lower()!='.exe' or target.is_symlink():
             raise UpdateError('Unsafe update path.')
         if wait:wait_for_parent(int(job['parent_pid']))
