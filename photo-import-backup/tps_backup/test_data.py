@@ -17,6 +17,7 @@ def prepare_test_data(storage):
     for key, value in expected.items():
         value.mkdir(parents=True, exist_ok=True)
         storage.set_setting(key, str(value))
+    storage.set_setting('eventlog_record_mode','sample')
     source = root/'Sample SD'
     for sub, name, colour in [('100TPS','DSC_0123.JPG',(35,110,170)),('100TPS','DSC_0876.JPG',(170,80,40)),('101TPS','DSC_0123.JPG',(40,135,75))]:
         folder=source/'DCIM'/sub;folder.mkdir(parents=True,exist_ok=True)
@@ -25,6 +26,7 @@ def prepare_test_data(storage):
             im=Image.new('RGB',(1800,1200),colour)
             ImageDraw.Draw(im).text((80,80),'TPS LIGHTROOM TEST — '+sub+' / '+name,fill='white')
             im.save(target,'JPEG',quality=94)
+    (source/'.TPS-SAMPLE-SOURCE').write_text('TPS disposable sample photographs\n',encoding='utf-8')
     storage.set_setting('lightroom_enabled',True)
     write_connection(storage)
     return root, source

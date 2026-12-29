@@ -33,6 +33,7 @@ from .backup_engine import (
 )
 from . import __version__ as APP_VERSION
 from .lightroom_bridge import write_connection
+from .suite_ui import SuiteUI
 from .storage import Storage
 from .dropbox_client import DropboxBackupClient, DROPBOX_DESTINATION, DropboxBackupError, DropboxUploadPaused
 from .reference_sync import ReferenceDataClient, ReferenceSyncError, ReferenceSyncConflict
@@ -191,10 +192,10 @@ def windows_keep_awake(enable: bool) -> None:
 
 
 
-class TPSApp(tk.Tk):
+class TPSApp(SuiteUI, tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("TPS Photo Import & Backup — Lightroom TEST 1")
+        self.title("TPS Photo Import & Backup — Lightroom TEST 2")
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         w = min(1480, max(1120, sw - 40))
         h = min(900, max(720, sh - 90))
@@ -240,6 +241,7 @@ class TPSApp(tk.Tk):
         except Exception:
             pass
 
+        self.init_suite_state()
         self._style()
         self._layout()
         self.bind_all("<MouseWheel>", self._on_mousewheel, add="+")
@@ -311,6 +313,7 @@ class TPSApp(tk.Tk):
         for key, label, glyph in [
             ("import", "Import Event", "▣"),
             ("history", "Backup History", "◷"),
+            ("suite", "Lightroom & Updates", "↻"),
             ("admin", "Admin", "⚙"),
         ]:
             b = tk.Button(
@@ -322,17 +325,20 @@ class TPSApp(tk.Tk):
             b.pack(fill="x", padx=10, pady=3)
             self.nav_buttons[key] = b
 
+        self.suite_update_button = tk.Button(self.nav, text="Check for updates", command=self.check_suite_updates, bg=NAV_2, fg="white", bd=0, pady=10)
+        self.suite_update_button.pack(fill="x", padx=10, pady=10)
         tk.Frame(self.nav, bg=NAV).pack(expand=True, fill="both")
-        tk.Label(self.nav, text=f"VERSION {APP_VERSION}\nLIGHTROOM TEST 1\nSD originals retained • Separate test settings", bg=NAV, fg="#8FA6AD", justify="left", font=("Segoe UI", 8)).pack(anchor="w", padx=22, pady=20)
+        tk.Label(self.nav, text=f"VERSION {APP_VERSION}\nLIGHTROOM TEST 2\nSD originals retained • Separate test settings", bg=NAV, fg="#8FA6AD", justify="left", font=("Segoe UI", 8)).pack(anchor="w", padx=22, pady=20)
 
         self.pages = {}
-        for key in ("import", "history", "admin"):
+        for key in ("import", "history", "admin", "suite"):
             frame = tk.Frame(self.content, bg=BG)
             frame.grid(row=0, column=0, sticky="nsew")
             self.pages[key] = frame
         self.build_import_page()
         self.build_history_page()
         self.build_admin_page()
+        self.build_suite_page()
         self.show_page("import")
 
     def _on_mousewheel(self, event):
@@ -401,6 +407,8 @@ class TPSApp(tk.Tk):
         head.grid(row=0, column=0, sticky="ew", padx=34, pady=(25, 14))
         ttk.Label(head, text="Import Event", style="Title.TLabel").pack(anchor="w")
         tk.Label(head, text=f"Version {APP_VERSION}", bg=BG, fg="#7D9299", font=("Segoe UI Semibold", 8)).pack(anchor="w", pady=(1, 0))
+        self.import_mode_label = tk.Label(head, text="SAMPLE mode — no live Event Log records", bg=BG, fg=ORANGE, font=("Segoe UI Semibold", 9), wraplength=850, justify="left")
+        self.import_mode_label.pack(anchor="w", pady=(2,0))
         ttk.Label(head, text="Select the event, verify a local safety copy, then create two exact network backups. Dropbox continues in the background.", style="Subtitle.TLabel").pack(anchor="w", pady=(3, 0))
 
         self.status_banner = tk.Frame(page, bg="#E7EEE9", highlightbackground="#C5D7CE", highlightthickness=1)
@@ -1112,6 +1120,9 @@ class TPSApp(tk.Tk):
                 self.set_banner("Connection check found a local backup problem — Emergency Local Backup is available.", RED)
 
     def start_backup(self, emergency: bool):
+        if self.update_applying:
+            messagebox.showinfo("Update in progress", "Wait for the manually requested update to finish.", parent=self)
+            return
         err = self.validate_event_form()
         if err:
             messagebox.showwarning("Check event", err, parent=self)
@@ -1158,6 +1169,8 @@ class TPSApp(tk.Tk):
         try:
             while True:
                 kind, payload = self.msg_queue.get_nowait()
+                if self.on_suite_message(kind, payload):
+                    continue
                 if kind == "thumbnail_ready":
                     self.apply_thumbnail(payload)
                 elif kind == "startup_connections":
@@ -1167,7 +1180,8 @@ class TPSApp(tk.Tk):
                 elif kind == "done":
                     self.handle_done(*payload)
                 elif kind == "lrc_retry":
-                    messagebox.showinfo("Lightroom handoffs", f"{payload[0]} ready; {payload[1]} still waiting. See backup history stage logs for details.", parent=self)
+                    self.lrc_retry_busy = False
+                    messagebox.showinfo("Lightroom handoffs", f"{payload[0]} ready; {payload[1]} still waiting. Waiting handoffs remain protected; no originals were deleted.", parent=self)
                 elif kind == "sd_delete_done":
                     self.handle_sd_delete_done(payload)
                 elif kind == "sd_delete_error":
@@ -1178,10 +1192,12 @@ class TPSApp(tk.Tk):
                     self.set_banner("Backup interrupted — originals remain on the SD card.", RED)
                     messagebox.showerror("Backup stopped safely", f"{payload}\n\nNo original SD files were deleted.", parent=self)
                 elif kind == "history_done":
+                    self.set_busy(False)
                     self.set_banner(payload, GREEN)
                     self.refresh_history()
                     self.start_pending_dropbox_sync()
                 elif kind == "history_error":
+                    self.set_busy(False)
                     messagebox.showerror("Could not complete backup", payload, parent=self)
                 elif kind == "dropbox_progress":
                     job_id, done, total, name = payload
@@ -1189,6 +1205,7 @@ class TPSApp(tk.Tk):
                         self.backup_status_labels[3].configure(text=f"Uploading • {done}/{total} • {name}", fg=BLUE)
                     self.refresh_history()
                 elif kind == "dropbox_done":
+                    self.engine.queue_eventlog_status(payload)
                     if hasattr(self, "backup_status_labels"):
                         self.backup_status_labels[3].configure(text="Cloud backup verified ✓", fg=GREEN)
                     self.refresh_history()
@@ -1291,11 +1308,16 @@ class TPSApp(tk.Tk):
                     self.refresh_history()
                     messagebox.showinfo("Event Log sync", f"{ok_count} record(s) sent successfully.\n{failed} remain queued.", parent=self)
                 elif kind == "eventlog_auto_sync_done":
+                    if not self.closing:
+                        self.after(60000, self.auto_sync_eventlog_queue)
                     results = payload
                     if results:
                         self.refresh_history()
                         if any(success for _, success, _ in results):
                             self.set_banner("Event Log queue synced successfully.", GREEN)
+                elif kind == "eventlog_auto_sync_error":
+                    if not self.closing:
+                        self.after(60000, self.auto_sync_eventlog_queue)
                 elif kind == "eventlog_sync_error":
                     self.refresh_history()
         except queue.Empty:
@@ -1759,6 +1781,8 @@ class TPSApp(tk.Tk):
                 self.history_tree.heading(col, text=label + arrow, command=lambda c=col: self.sort_history_by(c))
 
     def complete_selected_emergency(self):
+        if self.update_applying or self.backup_in_progress:
+            return
         sel = self.history_tree.selection()
         if not sel:
             messagebox.showwarning("Select a job", "Choose an emergency/pending backup first.", parent=self)
@@ -1783,6 +1807,7 @@ class TPSApp(tk.Tk):
                 self.msg_queue.put(("history_error", str(exc)))
             finally:
                 windows_keep_awake(False)
+        self.set_busy(True)
         threading.Thread(target=worker, daemon=True).start()
 
     def sync_eventlog_queue(self):
@@ -1795,12 +1820,14 @@ class TPSApp(tk.Tk):
         threading.Thread(target=worker, daemon=True, name="TPSEventLogManualSync").start()
 
     def auto_sync_eventlog_queue(self):
+        if self.closing:
+            return
         def worker():
             try:
                 results = self.engine.eventlog.sync_all()
                 self.msg_queue.put(("eventlog_auto_sync_done", results))
             except Exception as exc:
-                self.msg_queue.put(("eventlog_sync_error", str(exc)))
+                self.msg_queue.put(("eventlog_auto_sync_error", str(exc)))
         threading.Thread(target=worker, daemon=True, name="TPSEventLogAutoSync").start()
 
     def start_safety_cache_cleanup(self):
@@ -1989,6 +2016,10 @@ class TPSApp(tk.Tk):
         ttk.Button(box, text="Browse", command=lambda: self.admin_browse(self.lrc_finished_var)).grid(row=2, column=2, padx=16)
         ttk.Button(box, text="SAVE LIGHTROOM CONNECTION", command=self.save_lightroom_connection).grid(row=3, column=0, columnspan=2, sticky="w", padx=16, pady=(0,8))
         tk.Label(box, text="Lightroom watches Backup 1. Choose a separate, empty finished-photo folder for this test. Install the included TPS Photo Import Connect TEST plug-in on the editing PC only.", wraplength=820, justify="left", bg=CARD, fg=MUTED).grid(row=4, column=0, columnspan=3, sticky="w", padx=16, pady=(0,12))
+        self.eventlog_mode_status = tk.Label(box, text="Sample mode — no live Event Log records", bg=CARD, fg=MUTED, wraplength=820, justify="left")
+        self.eventlog_mode_status.grid(row=7, column=0, columnspan=3, sticky="w", padx=16, pady=8)
+        ttk.Button(box, text="USE REAL IMPORTS — send Event Log statistics", command=lambda: self.set_suite_record_mode("real")).grid(row=8, column=0, columnspan=2, sticky="w", padx=16, pady=8)
+        ttk.Button(box, text="USE SAMPLE MODE", command=lambda: self.set_suite_record_mode("sample")).grid(row=8, column=2, sticky="w", padx=16, pady=8)
         ttk.Button(box, text="CREATE LOCAL TEST FOLDERS + SAMPLE PHOTOS", command=self.create_lightroom_test_data).grid(row=6, column=0, columnspan=3, sticky="w", padx=16, pady=(0,12))
         ttk.Button(box, text="Retry waiting Lightroom handoffs", command=self.retry_lightroom_handoffs).grid(row=5, column=0, columnspan=2, sticky="w", padx=16, pady=(0,12))
 
@@ -2000,6 +2031,7 @@ class TPSApp(tk.Tk):
             root, source = prepare_test_data(self.storage)
             self.lrc_finished_var.set(self.storage.get_setting("lightroom_finished_root"))
             self.lrc_enabled_var.set(True)
+            self.refresh_suite_eventlog_status()
             self.load_admin_settings()
             self.source_var.set(str(source))
             self.scan_source()
@@ -2022,6 +2054,9 @@ class TPSApp(tk.Tk):
         if self.backup_in_progress:
             messagebox.showinfo("Lightroom", "Finish the active import first.", parent=self)
             return
+        if self.update_applying:
+            return
+        self.lrc_retry_busy = True
         def worker():
             done, waiting = 0, 0
             for row in self.storage.list_jobs():
@@ -2346,6 +2381,8 @@ class TPSApp(tk.Tk):
             self.backup_status_labels[3].configure(text="Not connected • cloud backups remain pending", fg=ORANGE)
 
     def start_dropbox_for_job(self, job_id: str):
+        if self.update_applying:
+            return
         if not self.dropbox.configured() or self.closing:
             return
         if self.dropbox_thread and self.dropbox_thread.is_alive():
@@ -2418,6 +2455,9 @@ class TPSApp(tk.Tk):
         self.dropbox_thread.start()
 
     def on_close(self):
+        if self.component_busy:
+            messagebox.showinfo("Component setup", "Wait for component setup to finish before closing.", parent=self)
+            return
         # Never allow the application to close while the safety cache/network copies or final SD verification are running.
         if self.backup_in_progress:
             messagebox.showwarning(

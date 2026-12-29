@@ -1,0 +1,93 @@
+TPS PHOTO IMPORT & BACKUP — LIGHTROOM / MEMORIES SUITE
+1.4.1-lrc-test.2 — 29 December 2026
+
+ONE DOWNLOAD, ONE TPS APPLICATION
+Extract this ZIP into a permanent local folder. Open:
+    TPS.Photo.Import.Backup.LRC.Test.exe
+The EXE includes its Lightroom plug-in and the Memories 0.8.8 test companion.
+Open Lightroom & Updates in the left menu for setup, component updates and
+Check for updates. It keeps the separate TEST 1 settings/history from the prior
+candidate; it does not replace the normal production importer or its database.
+SD deletion remains unavailable in this test interface.
+Lightroom Classic 12.5+ and your existing trusted Memories SERVER 0.8.5 installation
+are still required. Adobe Lightroom itself is not included in a TPS application.
+
+FIRST LOCAL TEST
+1. Admin (4115) > CREATE LOCAL TEST FOLDERS + SAMPLE PHOTOS. Use these samples first.
+2. Close Lightroom; Lightroom & Updates > Install / update Lightroom plug-in.
+   The folder path is shown and copied to the clipboard. Reopen Lightroom, use
+   File > Plug-in Manager > Add that WHOLE folder. Remove/disable the prior TEST
+   registration if it points at a different folder. Register this stable folder
+   once; subsequent TPS component updates retain its path/toolkit preferences.
+3. Use a disposable Lightroom catalogue. Turn OFF automatic XMP writeback in
+   Catalogue Settings > Metadata. Configure TPS event presets (or Import as shot).
+   Configure automatic import using the Backup 1 parent created in step 1.
+4. In TPS import the samples as Steve / ATV / today / unused time / 3 bikes.
+   Local safety cache + Backup 1 + Backup 2 must all pass SHA-256 verification.
+   The plug-in checks for ready events about every 15 seconds while LRC is open.
+5. Lightroom ADDS the verified Backup 1 JPEGs by reference, without moving/copying
+   or renumbering them. The preset applies only to newly added catalogue photos.
+   Use TPS: Select latest imported event; make your manual edits.
+6. Select approved photos > TPS: Export edited photographs to Memories. This is a
+   deliberate staff action after editing. Lightroom renders separate full-size
+   sRGB JPEGs with EXACT TPS filenames. Hidden staging is promoted only when the
+   complete selection has rendered. Existing finished events cannot be overwritten
+   in this test candidate; use a new test event for another export.
+7. In the TPS app choose Open TPS Memories test. It starts the bundled 0.8.8 test
+   using the existing verified 0.8.5 server runtime/tools/assets. It does not alter
+   the installed live Memories server or its orders. Keep its test console open.
+   In Published media settings choose the Finished Photos root created in step 1
+   and a separate empty Video test root. Enable Automatically pick up Lightroom
+   exports and confirm finished read-only folders. Allow 60+ seconds for scans and
+   previews. The kiosk displays the finished Lightroom edits, not the backup files.
+   See the embedded Memories test's own guidance for guest-editing/crop tests.
+
+EVENT LOG — SAMPLES AND REAL IMPORTS ARE EXPLICIT
+- Sample mode keeps new sample statistics local. Earlier genuine queued records
+  can still retry. Sample-marked source folders ALWAYS stay out of live Event Log,
+  even if a workstation is set to real mode. Old untagged TEST 1 queue entries are
+  treated as samples and are never flushed into live reporting.
+- For real work: Lightroom & Updates > Connect existing TPS Event Log. Manager
+  code is required. It reads ONLY the API endpoint/key from the existing importer
+  settings database, read-only. No key is bundled and no history/jobs are copied.
+  If the normal database isn't found, choose the existing .db file manually.
+- Confirm the read-only connection test succeeds, then Admin > USE REAL IMPORTS.
+  The import header and settings show which mode applies to NEW imports.
+- Real records preserve the existing Event Log contract: guest count (or ATV bike
+  count), event/date/time/lane, photographer/initials, imported and excluded photo
+  counts, issue/notes, folder, PC and backup status. Queues retry every minute;
+  retry keeps the same import ID. Cloud verification updates use that same ID.
+  Sample status is a local routing flag and isn't added to the server API contract.
+- Check one real record in your actual TPS Event Log before calling it field-tested.
+  This package does not install or modify the Event Log server.
+
+CHECK FOR UPDATES — NOTIFY ONLY, MANUAL APPLY
+The default TEST channel folder is Z:\TPS PHOTO IMPORT UPDATES\LRC TEST.
+Choose/save the actual manager-controlled shared update folder on each PC.
+The app checks at startup and every 30 minutes. Staff can click Check for updates.
+It NEVER automatically downloads, applies an update, or silently upgrades a plug-in.
+When a higher build is published, click Download & apply update. Finish active
+imports/uploads and the Memories test, and close Lightroom first. The package is
+copied locally and hash-verified. The app closes, a helper waits for the old EXE to
+exit, makes a verified copy on the application disk, retains a rollback EXE, replaces
+only the TPS application, then restarts it. Settings and photographs are not targets.
+An installed managed plug-in is refreshed at restart only if Lightroom is closed;
+if it reopened or local plug-in files changed, the app reports the issue and leaves
+the component untouched. Installation always follows an explicit staff update click.
+
+MANAGER: PUBLISHING FUTURE UPDATES
+This ZIP's Update_Publishing folder contains the release ZIP and matching
+TPS.Photo.Import.LRC.latest.json. Copy the release ZIP to the configured shared
+folder FIRST, then copy the JSON notice last. Staff PCs compare the build number.
+Build 2 is current in this download, so publishing it should report up to date.
+Future delivered builds use the same format; publish them to notify the PCs.
+This is a shop/LAN update channel, not an internet-hosted automatic release feed.
+Only manager-controlled update files should be placed in that folder.
+
+TEST LIMITS
+This extends the saved 1.4.0 release source; an exact dev.6 source was not confirmed.
+Source and test results are included. The test suite checks transport/payloads with
+mocked Event Log responses; no synthetic records were posted to your live service.
+Actual Lightroom, the physical kiosk and the six-PC/NAS workflow still need a field
+check. GROUP/OTHER can reach LRC but are not recognised by Memories 0.8.8 yet.
+Portrait folder naming and private access rules still apply.

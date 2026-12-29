@@ -42,6 +42,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "dropbox_destination": "/TPS/TOUR PHOTO BACKUPS/From TEMP CLOUD FOLDER",
     "dropbox_enabled": False,
     "delete_after_verified_default": False,
+    "eventlog_record_mode": "sample",
+    "updates_folder": r"Z:\TPS PHOTO IMPORT UPDATES\LRC TEST",
     "lightroom_enabled": True,
     "lightroom_finished_root": "",
     "reference_revision": 0,
@@ -72,6 +74,7 @@ class Storage:
         self.db_path = db_path or DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
+        self._migrate_event_modes()
         self._ensure_defaults()
 
     @contextmanager
@@ -146,6 +149,12 @@ class Storage:
                 ON job_stage_log(job_id, id);
                 """
             )
+
+    def _migrate_event_modes(self):
+        with self.connect() as conn:
+            names = {r["name"] for r in conn.execute("PRAGMA table_info(event_queue)")}
+            if "record_mode" not in names:
+                conn.execute("ALTER TABLE event_queue ADD COLUMN record_mode TEXT NOT NULL DEFAULT 'sample'")
 
     def _ensure_defaults(self) -> None:
         with self.connect() as conn:
@@ -240,20 +249,26 @@ class Storage:
         with self.connect() as conn:
             conn.execute(
                 """
-                INSERT INTO event_queue(job_id, payload, status, attempts, last_error, updated_at)
-                VALUES(?, ?, 'queued', 0, NULL, ?)
+                INSERT INTO event_queue(job_id, payload, status, attempts, last_error, updated_at, record_mode)
+                VALUES(?, ?, 'queued', 0, NULL, ?, ?)
                 ON CONFLICT(job_id) DO UPDATE SET
                     payload=excluded.payload,
+                    record_mode=excluded.record_mode,
                     status='queued',
                     updated_at=excluded.updated_at
                 """,
-                (job_id, json.dumps(payload), updated_at),
+                (job_id, json.dumps(payload), updated_at, "real" if payload.get("record_mode")=="real" else "sample"),
             )
 
-    def get_queued_events(self, limit: int = 50) -> list[dict[str, Any]]:
+    def get_event_record(self, job_id):
+        with self.connect() as conn:
+            row=conn.execute("SELECT * FROM event_queue WHERE job_id=?",(job_id,)).fetchone()
+        return dict(row) if row else None
+
+    def get_queued_events(self, limit: int = 50, real_only: bool = False) -> list[dict[str, Any]]:
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM event_queue WHERE status != 'sent' ORDER BY id LIMIT ?", (limit,)
+                "SELECT * FROM event_queue WHERE status != 'sent'" + (" AND record_mode = 'real'" if real_only else "") + " ORDER BY id LIMIT ?", (limit,)
             ).fetchall()
         return [dict(r) for r in rows]
 

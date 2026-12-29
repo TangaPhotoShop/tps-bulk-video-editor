@@ -2,20 +2,28 @@ from pathlib import Path
 import zipfile
 import shutil
 import hashlib
+import json
+from tps_backup import __version__,BUILD_NUMBER,UPDATE_CHANNEL
+from tps_backup.manual_updates import APP_EXE,FEED_NAME
 
 root=Path(__file__).resolve().parent
 kit=root/'test-kit';kit.mkdir(exist_ok=True)
-exe=root/'dist'/'TPS.Photo.Import.Backup.LRC.Test.1.exe'
+exe=root/'dist'/APP_EXE
 shutil.copy2(exe,kit/exe.name)
-shutil.copytree(root/'TPSPhotoImportConnect.lrplugin',kit/'TPSPhotoImportConnect.lrplugin',dirs_exist_ok=True)
-for name in ['TEST_THIS_FIRST.txt','tps_photo_import_self_test.txt','tps_ui_self_test.txt']:
+shutil.copy2(root/'START_HERE.txt',kit/'START_HERE.txt')
+for name in ['tps_photo_import_self_test.txt','tps_ui_self_test.txt','tps_updater_self_test.txt']:
     shutil.copy2(root/name,kit/name)
-with zipfile.ZipFile(kit/'TPS_Photo_Import_LRC_Test_Source.zip','w',zipfile.ZIP_DEFLATED) as z:
-    for name in ['main.py','requirements.txt','safety_smoke_test.py','TEST_THIS_FIRST.txt','build_test_kit.py']:
+with zipfile.ZipFile(kit/'TPS_Source_and_Tests.zip','w',zipfile.ZIP_DEFLATED) as z:
+    for name in ['main.py','requirements.txt','safety_smoke_test.py','START_HERE.txt','build_test_kit.py']:
         z.write(root/name,name)
-    for folder in ['tps_backup','tests','TPSPhotoImportConnect.lrplugin','assets']:
+    for folder in ['tps_backup','tests','TPSPhotoImportConnect.lrplugin','assets','suite_payload']:
         for p in sorted((root/folder).rglob('*')):
-            if p.is_file() and '__pycache__' not in p.parts:
-                z.write(p,p.relative_to(root).as_posix())
+            if p.is_file() and '__pycache__' not in p.parts:z.write(p,p.relative_to(root).as_posix())
+publication=kit/'Update_Publishing';publication.mkdir()
+release=publication/('TPS_Photo_Import_LRC_Update_'+str(BUILD_NUMBER)+'.zip')
+with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED) as z:
+    z.write(exe,APP_EXE);z.writestr('RELEASE_NOTES.txt','Bundled components, manual updates, explicit real/sample Event Log routing.\n')
+manifest={'schema':'TPS-PHOTO-IMPORT-LRC-UPDATE-1','channel':UPDATE_CHANNEL,'version':__version__,'build':BUILD_NUMBER,'file':release.name,'bytes':release.stat().st_size,'sha256':hashlib.sha256(release.read_bytes()).hexdigest(),'notes':'Single TPS EXE with embedded Lightroom/Memories components. Notify-only updates; manual apply. Real Event Log records queued; samples excluded.'}
+(publication/FEED_NAME).write_text(json.dumps(manifest,indent=2),encoding='utf-8')
 (kit/'EXE_SHA256.txt').write_text(hashlib.sha256(exe.read_bytes()).hexdigest()+'  '+exe.name+'\n',encoding='utf-8')
-print('Portable test kit packaged with full source folder structure')
+print('Single-app suite packaged with update publication files and complete source')

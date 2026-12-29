@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import threading
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
 from .storage import Storage
+from urllib.parse import urlsplit, urlunsplit
 
 DEFAULT_EVENTLOG_ENDPOINT = "https://tps-event-log-import-api-production.up.railway.app/api/photo-import"
 DEFAULT_EVENTLOG_HEALTH = "https://tps-event-log-import-api-production.up.railway.app/health"
@@ -27,6 +29,7 @@ class EventLogClient:
 
     def __init__(self, storage: Storage):
         self.storage = storage
+        self._send_lock = threading.Lock()
 
     def endpoint(self) -> str:
         configured = (self.storage.get_setting("eventlog_url", "") or "").strip()
@@ -40,12 +43,13 @@ class EventLogClient:
         self.storage.queue_event(job_id, payload, utc_now())
 
     def test_connection(self) -> tuple[bool, str]:
-        return False, "Isolated Lightroom test: live Event Log disabled"
-
-    def _unused_live_test_connection(self) -> tuple[bool, str]:
+        if not self.api_key():
+            return False, "Connect the existing TPS Event Log first"
+        endpoint=urlsplit(self.endpoint())
+        auth_test=urlunsplit((endpoint.scheme,endpoint.netloc,"/api/auth-test","",""))
         try:
             req = urllib.request.Request(
-                DEFAULT_EVENTLOG_AUTH_TEST,
+                auth_test,
                 method="GET",
                 headers={
                     "User-Agent": "TPS-Photo-Import/1.2",
@@ -71,17 +75,27 @@ class EventLogClient:
             return False, str(exc)
 
     def try_send_job(self, job_id: str) -> tuple[bool, str]:
-        enabled = False  # Isolated test must never post jobs to the live Event Log
+        with self._send_lock:
+            return self._try_send_job(job_id)
+
+    def _try_send_job(self, job_id: str) -> tuple[bool, str]:
+        item = self.storage.get_event_record(job_id)
+        if item and item.get("record_mode") != "real":
+            self.storage.update_event_queue(job_id, "sample", utc_now(), "Sample import excluded from live Event Log")
+            return False, "Sample import — not sent"
+        enabled = bool(self.storage.get_setting("eventlog_enabled", False)) and bool(self.api_key())
         if not enabled:
             self.storage.update_event_queue(job_id, "disabled", utc_now(), "Event Log sync disabled")
             return False, "Event Log sync disabled"
 
-        queued = [q for q in self.storage.get_queued_events(200) if q["job_id"] == job_id]
+        queued = [q for q in self.storage.get_queued_events(200, real_only=True) if q["job_id"] == job_id]
         if not queued:
             return True, "No queued record"
 
         item = queued[0]
-        payload = item["payload"].encode("utf-8")
+        body = json.loads(item["payload"])
+        body.pop("record_mode", None)  # local routing field; preserve the existing server contract
+        payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             self.endpoint(),
             data=payload,
@@ -113,7 +127,7 @@ class EventLogClient:
 
     def sync_all(self) -> list[tuple[str, bool, str]]:
         results = []
-        for item in self.storage.get_queued_events(200):
+        for item in self.storage.get_queued_events(200, real_only=True):
             ok, msg = self.try_send_job(item["job_id"])
             results.append((item["job_id"], ok, msg))
         return results

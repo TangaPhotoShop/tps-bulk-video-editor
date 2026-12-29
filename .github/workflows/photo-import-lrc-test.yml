@@ -1,13 +1,14 @@
-name: TPS Import Lightroom TEST 1
+name: TPS Import Lightroom Suite TEST 2
 on:
   push:
-    branches: [photo-import-lrc-test-20261229]
+    branches: [photo-import-lrc-suite-test2-20261229]
     paths: ['photo-import-backup/**', '.github/workflows/photo-import-lrc-test.yml']
 permissions:
   contents: read
 jobs:
   windows-test-build:
     runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: photo-import-backup
@@ -29,23 +30,35 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile isolated portable Windows test app
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name "TPS.Photo.Import.Backup.LRC.Test.1" --icon "assets/tps_photo_backup.ico" --add-data "assets;assets" --collect-all dropbox --hidden-import tps_backup.lightroom_bridge --hidden-import tps_backup.test_data main.py
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name "TPS.Photo.Import.Backup.LRC.Test" --icon "assets/tps_photo_backup.ico" --add-data "assets;assets" --add-data "suite_payload;suite_payload" --collect-all dropbox --hidden-import tps_backup.lightroom_bridge --hidden-import tps_backup.test_data main.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate packaged modules and actual Windows interface
         run: |
-          $exe = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.LRC.Test.1.exe'
+          $exe = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.LRC.Test.exe'
           $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw 'Compiled module self-test failed' }
-          if ((Get-Content 'tps_photo_import_self_test.txt' -Raw) -notlike 'OK 1.4.1-lrc-test.1*') { throw 'Wrong self-test result' }
+          if ((Get-Content 'tps_photo_import_self_test.txt' -Raw) -notlike 'OK 1.4.1-lrc-test.2*') { throw 'Wrong self-test result' }
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw 'Windows interface self-test failed' }
           if ((Get-Content 'tps_ui_self_test.txt' -Raw) -notlike 'OK isolated*') { throw 'Missing Windows UI result' }
+      - name: Verify actual Windows manual-update helper
+        run: |
+          $exe = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.LRC.Test.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--updater-self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Update smoke-test preparation failed' }
+          $meta = Get-Content tps_update_self_test.json -Raw | ConvertFrom-Json
+          for ($i=0; $i -lt 60 -and !(Test-Path -LiteralPath $meta.result); $i++) { Start-Sleep -Seconds 1 }
+          $result = Get-Content -LiteralPath $meta.result -Raw | ConvertFrom-Json
+          if ($result.status -ne 'applied') { throw ('Update helper failed: ' + $result.error) }
+          if ((Get-FileHash -LiteralPath $meta.target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $meta.expected) { throw 'Updated test EXE hash mismatch' }
+          if (!(Test-Path -LiteralPath $result.rollback)) { throw 'Rollback EXE missing' }
+          'OK actual Windows helper: parent exit, verified replacement, rollback retained' | Set-Content tps_updater_self_test.txt
       - name: Package executable, plugin, source and guide
         run: |
           python build_test_kit.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: TPS_Photo_Import_LRC_Test_1.4.1
+          name: TPS_Photo_Import_LRC_Suite_Test_1.4.1.2
           path: photo-import-backup/test-kit
           retention-days: 30

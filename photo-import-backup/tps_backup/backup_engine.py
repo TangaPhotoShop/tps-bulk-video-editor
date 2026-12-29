@@ -18,6 +18,7 @@ from typing import Callable, Iterable, Any
 
 from .storage import Storage
 from .lightroom_bridge import publish_verified_event
+from .eventlog_connection import is_sample_source
 from .eventlog import EventLogClient
 from .dropbox_client import DROPBOX_DESTINATION
 
@@ -632,6 +633,7 @@ class BackupEngine:
 
         manifest: dict[str, Any] = {
             "schema": 3,
+            "record_mode": "real" if self.storage.get_setting("eventlog_record_mode", "sample") == "real" and not is_sample_source(spec.source_path) else "sample",
             "job_id": job_id,
             "created_at": created,
             "machine_id": self.machine_id,
@@ -831,7 +833,7 @@ class BackupEngine:
             payload["safety_cache_status"] = manifest["backups"]["local_cache"]["status"]
             self.eventlog.queue(job_id, payload)
             sent, _ = self.eventlog.try_send_job(job_id)
-            manifest["eventlog_status"] = "sent" if sent else "queued"
+            manifest["eventlog_status"] = "sample" if payload.get("record_mode") != "real" else ("sent" if sent else "queued")
             self.storage.save_manifest(job_id, manifest)
             self.storage.upsert_job(self._job_row(manifest, manifest_path))
 
@@ -1180,9 +1182,19 @@ class BackupEngine:
                 self._log_stage(row["id"], "local_cache", "cleanup_error", str(exc))
         return removed
 
+    def queue_eventlog_status(self, job_id: str) -> None:
+        manifest=self.storage.load_manifest(job_id)
+        if not manifest or manifest.get("record_mode")!="real":
+            return
+        payload=self._event_payload(manifest)
+        payload["machine_id"]=manifest.get("machine_id",self.machine_id)
+        payload["safety_cache_status"]=manifest.get("backups",{}).get("local_cache",{}).get("status","pending")
+        self.eventlog.queue(job_id,payload)
+
     def _event_payload(self, manifest: dict[str, Any]) -> dict[str, Any]:
         e = manifest["event"]
         return {
+            "record_mode": manifest.get("record_mode", "sample"),
             "import_id": manifest["job_id"],
             "date": e["date"],
             "photographer": e["photographer"],
