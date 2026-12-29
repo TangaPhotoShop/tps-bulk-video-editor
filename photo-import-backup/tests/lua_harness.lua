@@ -19,7 +19,7 @@ local function listing(s,kind)
 end
 function F.files(s)return listing(s,'file')end
 function F.directoryEntries(s)return listing(s,'directory')end
-local P={standardizePath=function(s)return s end,leafName=leaf,parent=parent,child=function(a,b)return a..'/'..b end,isAbsolute=function(s)return s:sub(1,1)=='/'end}
+local P={standardizePath=function(s)return s end,leafName=leaf,parent=parent,child=function(a,b)return a..'/'..b end,isAbsolute=function(s)return s:sub(1,1)=='/' or s:match('^%a:[/\\]')~=nil or s:sub(1,2)=='\\\\' end}
 local messages={};local selected={};local cancel=false;local broken=false;local wrongRender=false
 local Dialogs={message=function(title,text,kind)messages[#messages+1]={title=title,text=text,kind=kind}end,confirm=function()return 'ok'end}
 local Tasks={pcall=pcall,startAsyncTask=function(fn)fn()end,yield=function()end}

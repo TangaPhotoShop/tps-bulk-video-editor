@@ -81,7 +81,7 @@ class BridgeTests(unittest.TestCase):
     def test_connection_is_atomic_and_readable(self):
         file=write_connection(self.store);text=file.read_text()
         self.assertTrue(text.startswith('TPS-LRC-CONNECTION-1\n'))
-        self.assertIn('FINISHED\t'+str(self.root/'finished'),text)
+        self.assertIn('FINISHED\t'+str((self.root/'finished').resolve()),text)
         self.assertTrue(text.endswith('END\n'))
     def test_disabled_handoff_keeps_backup_working(self):
         self.store.set_setting('lightroom_enabled',False);m=self.run_job()

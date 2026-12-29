@@ -8,7 +8,7 @@ import test_lrc_bridge
 
 def execute_lua(code):
     try:
-        from lupa import LuaRuntime
+        from lupa.lua51 import LuaRuntime
     except ImportError:
         path=ctypes.util.find_library('lua5.4')
         if not path:raise RuntimeError('Lua 5.4 library or lupa is required for plugin verification')
