@@ -17,7 +17,7 @@ class FolderApp(tk.Tk):
         raw=self.storage.get_setting('folder_test_root','')
         self.root_folder=configure(self.storage,Path(raw) if raw else create_workspace(Path.home()))
         self.title('TPS Photo Import & Backup — FOLDER TEST 1 — NO PLUG-IN')
-        self.geometry('1080x800');self.minsize(960,740)
+        self.geometry(f'{min(1080,self.winfo_screenwidth()-70)}x{min(800,self.winfo_screenheight()-90)}');self.minsize(900,620)
         ttk.Style().configure('TButton',padding=(10,7))
         ttk.Label(self,text='TPS Photo Import & Backup — FOLDER TEST 1',font=('Segoe UI Semibold',20)).pack(anchor='w',padx=20,pady=(18,5))
         ttk.Label(self,text='Originals → normal Lightroom editing → Memories exports | No Lightroom plug-in',font=('Segoe UI',11)).pack(anchor='w',padx=20)
@@ -68,7 +68,8 @@ class FolderApp(tk.Tk):
         self.row(f,'Notes',self.notes)
         ttk.Label(f,text='Selected photographs will be renamed and checked in Originals and Memories.').pack(anchor='w',pady=5)
         self.list=tk.Listbox(f,selectmode='extended',height=12,exportselection=False);self.list.pack(fill='both',expand=True)
-        ttk.Button(f,text='IMPORT & VERIFY — keep source card',command=self.import_photos).pack(anchor='e',pady=12)
+        ttk.Button(f,text='IMPORT & VERIFY — keep source card',command=self.import_photos).pack(side='bottom',anchor='e',pady=8)
+        self.list.pack_forget();self.list.pack(fill='both',expand=True)
     def browse_source(self):
         p=filedialog.askdirectory(parent=self,title='Choose a test card / source folder (read only)')
         if p:self.source.set(p);self.scan()
@@ -118,6 +119,7 @@ class FolderApp(tk.Tk):
         for label,fn in [('1. Edit event',self.begin_edit),('Open Originals folder',lambda:self.open_event('backup1')),('Copy export folder',self.copy_export),('2. Refresh photos',self.publish)]:ttk.Button(line,text=label,command=fn).pack(side='left',padx=(0,8))
         ttk.Label(f,text='Lightroom: Import → Add the Originals event folder → Develop → Export JPEGs to the Memories event folder.\nKeep filenames unchanged. Use the separate test catalogue only. Refresh after Lightroom finishes exporting.',wraplength=980).pack(anchor='w',pady=12)
         ttk.Button(f,text='View Event Log test record',command=self.event_record).pack(anchor='w')
+        self.tree.pack_forget();self.tree.pack(fill='both',expand=True,pady=6)
         self.refresh_events()
     def selected(self):
         rows=self.tree.selection()
