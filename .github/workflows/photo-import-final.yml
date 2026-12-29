@@ -1,0 +1,91 @@
+name: TPS Photo Import 1.4.2 Installer and Manual Updates
+on:
+  push:
+    branches: [photo-import-final-1-4-2-20261230]
+    paths: ['final-importer/**', '.github/workflows/photo-import-final.yml']
+permissions:
+  contents: read
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: final-importer
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Verify updates and retained backup safety
+        run: |
+          python verify_baseline.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m compileall -q main.py tps_backup tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python safety_smoke_test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build single application EXE
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name 'TPS Photo Import & Backup' --icon assets/tps_photo_backup.ico --add-data 'assets;assets' --collect-all dropbox main.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check actual compiled Windows app and updater
+        run: |
+          $exe = Join-Path (Get-Location) 'dist/TPS Photo Import & Backup.exe'
+          foreach ($mode in @('--self-test','--ui-self-test','--updater-self-test')) {
+            $p = Start-Process -FilePath $exe -ArgumentList $mode -PassThru -Wait
+            if ($p.ExitCode -ne 0) { throw ('Failed: ' + $mode) }
+          }
+          if ((Get-Content tps_photo_import_self_test.txt -Raw) -ne 'OK 1.4.2') { throw 'Wrong packaged version' }
+          if ((Get-Content tps_ui_self_test.txt -Raw) -notlike 'OK familiar Windows*') { throw 'Missing UI check' }
+          $meta = Get-Content tps_update_self_test.json -Raw | ConvertFrom-Json
+          for ($i=0; $i -lt 60 -and !(Test-Path -LiteralPath $meta.result); $i++) { Start-Sleep -Seconds 1 }
+          $result = Get-Content -LiteralPath $meta.result -Raw | ConvertFrom-Json
+          if ($result.status -ne 'applied') { throw ('Update helper failed: ' + $result.error) }
+          if ((Get-FileHash -LiteralPath $meta.target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $meta.expected) { throw 'Updated candidate hash mismatch' }
+          if (!(Test-Path -LiteralPath $result.rollback)) { throw 'Rollback EXE missing' }
+          'OK Windows updater: parent exited, verified replacement, rollback retained' | Set-Content tps_updater_self_test.txt
+      - name: Package source and update publication files
+        run: |
+          python build_release.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build all-in-one installer
+        run: |
+          $iscc = 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe'
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Validate installation and preservation of existing files
+        run: |
+          $install = Join-Path $env:RUNNER_TEMP 'TPS Installer Check'
+          New-Item -ItemType Directory -Force -Path $install | Out-Null
+          'existing photo sentinel' | Set-Content -LiteralPath (Join-Path $install 'existing-photo.jpg')
+          'existing settings sentinel' | Set-Content -LiteralPath (Join-Path $install 'existing-settings.txt')
+          $setup = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.Setup.v1.4.2.exe'
+          $args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR="' + $install + '"'
+          $p = Start-Process -FilePath $setup -ArgumentList $args -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Installer failed' }
+          $installed = Join-Path $install 'TPS Photo Import & Backup.exe'
+          if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath 'dist/TPS Photo Import & Backup.exe').Hash) { throw 'Installed app mismatch' }
+          if ((Get-Content -LiteralPath (Join-Path $install 'existing-photo.jpg') -Raw).Trim() -ne 'existing photo sentinel') { throw 'Photo sentinel changed' }
+          if ((Get-Content -LiteralPath (Join-Path $install 'existing-settings.txt') -Raw).Trim() -ne 'existing settings sentinel') { throw 'Settings sentinel changed' }
+          if (!(Test-Path (Join-Path $install 'Support/Source_and_Tests.zip'))) { throw 'Source handover missing' }
+          $feed = Get-Content (Join-Path $install 'Update_Publishing/TPS.Photo.Import.latest.json') -Raw | ConvertFrom-Json
+          $release = Join-Path $install ('Update_Publishing/' + $feed.file)
+          if ((Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant() -ne $feed.sha256) { throw 'Installed update package mismatch' }
+          'OK all-in-one installer; app/update hashes match; source included; existing photo/settings files preserved' | Set-Content tps_installer_self_test.txt
+      - name: Prepare release artifact
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item dist/TPS.Photo.Import.Backup.Setup.v1.4.2.exe release/
+          Copy-Item READ_ME_FIRST.txt,README-HANDOVER.txt,tps_*_self_test.txt release/
+          Copy-Item Source_and_Tests.zip release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TPS_Photo_Import_Backup_v1.4.2_Release
+          path: final-importer/release
+          retention-days: 60

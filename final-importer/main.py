@@ -1,0 +1,105 @@
+import sys
+import ctypes
+from pathlib import Path
+
+
+def packaged_self_test() -> int:
+    """Validate that the compiled EXE actually contains the application package."""
+    marker = Path.cwd() / "tps_photo_import_self_test.txt"
+    try:
+        import tps_backup
+        import tps_backup.storage
+        import tps_backup.eventlog
+        import tps_backup.dropbox_client
+        import tps_backup.backup_engine
+        import tps_backup.reference_sync
+        import tps_backup.manual_updates
+        import tps_backup.update_ui
+        from tps_backup.ui import TPSApp
+
+        required = [
+            "on_close",
+            "save_admin_settings",
+            "admin_connect_dropbox",
+            "start_pending_dropbox_sync",
+            "admin_add_event",
+            "start_thumbnail_generation",
+            "apply_thumbnail",
+            "auto_sync_eventlog_queue",
+            "admin_test_eventlog",
+            "confirm_backup_details",
+            "auto_check_connections_on_load",
+            "apply_startup_connection_results",
+            "reset_import_screen",
+            "auto_sync_reference_data",
+            "schedule_reference_sync",
+        ]
+        missing = [name for name in required if not hasattr(TPSApp, name)]
+        if missing:
+            raise RuntimeError(f"Missing UI methods: {missing}")
+        marker.write_text(f"OK {getattr(tps_backup, '__version__', 'unknown')}", encoding="utf-8")
+        return 0
+    except Exception as exc:
+        marker.write_text(f"FAILED: {type(exc).__name__}: {exc}", encoding="utf-8")
+        return 17
+
+
+if __name__ == "__main__":
+    if "--apply-update-test" in sys.argv:
+        from tps_backup.manual_updates import apply_job
+        raise SystemExit(0 if apply_job(sys.argv[sys.argv.index("--apply-update-test")+1],restart=False) else 19)
+    if "--updater-self-test" in sys.argv:
+        from tps_backup.update_self_test import start_executable_update_test
+        start_executable_update_test()
+        raise SystemExit(0)
+    if "--apply-update" in sys.argv:
+        from tps_backup.manual_updates import apply_job,notify_apply_failure
+        job=sys.argv[sys.argv.index("--apply-update")+1]
+        ok=apply_job(job)
+        if not ok:notify_apply_failure(job)
+        raise SystemExit(0 if ok else 19)
+    if "--ui-self-test" in sys.argv:
+        import os,tempfile
+        # Self-test uses only a disposable local settings folder, never a real user's data.
+        ui_test_root=tempfile.mkdtemp(prefix="tps-ui-check-")
+        os.environ["LOCALAPPDATA"]=ui_test_root
+        from tps_backup.ui import TPSApp
+        from tps_backup import __version__
+        app=TPSApp();app.withdraw();app.update_idletasks()
+        assert set(app.pages)=={"import","history","admin"}
+        assert app.update_install_button.instate(["disabled"])
+        assert __version__ in app.title()
+        assert app.updates_folder.get()
+        assert "tps-ui-check-" in str(app.storage.db_path)
+        app.closing=True;app.destroy()
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; chat link; disposable settings",encoding="utf-8")
+        raise SystemExit(0)
+
+    if "--self-test" in sys.argv:
+        raise SystemExit(packaged_self_test())
+
+    if sys.platform == "win32":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "TangaloomaPhotoShop.TPSPhotoImportBackup.SDTPSV4"
+            )
+        except Exception:
+            pass
+
+    # One normal importer process per Windows session. Updater/self-test modes bypass it.
+    if sys.platform == "win32":
+        kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+        kernel.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]
+        kernel.CreateMutexW.restype=ctypes.c_void_p
+        tps_mutex=kernel.CreateMutexW(None,False,"TPSPhotoImportBackupAppMutex")
+        if not tps_mutex:
+            ctypes.windll.user32.MessageBoxW(None,"Could not create the TPS application lock.","TPS Photo Import",0x10)
+            raise SystemExit(2)
+        if ctypes.get_last_error()==183:
+            ctypes.windll.user32.MessageBoxW(None,"TPS Photo Import & Backup is already running. Open its existing window.","TPS Photo Import",0x40)
+            raise SystemExit(0)
+
+    from tps_backup.ui import TPSApp
+
+    app = TPSApp()
+    app.mainloop()
