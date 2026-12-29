@@ -1,3 +1,39 @@
+TPS SIMPLE SETUP WIZARD — 1.4.1-lrc-test.3
+
+Extract everything; open TPS.Photo.Import.Backup.LRC.Test.exe.
+The wizard opens on first use, or use Lightroom & Updates > SIMPLE SETUP WIZARD.
+Manager code: 4115. Existing test settings/history are retained.
+
+1 PREPARE: click Prepare automatically. Existing paths are preserved. New PCs get
+  safe sample folders/photos. The existing Event Log connection is found/read-only
+  tested when its database is in the usual location; otherwise browse to that .db.
+2 LIGHTROOM: close LRC, Install plug-in, reopen and register its copied path once
+  in File > Plug-in Manager. Turn OFF automatic XMP writeback. Then use Library >
+  Plug-in Extras > TPS: Guided setup. One confirmation connects the catalogue,
+  folders, default as-shot choices for unmapped events and automatic import.
+3 MEMORIES: Open Memories test. On first launch create a new test PIN in the
+  console. Enter that PIN once in Connect finished photos; the wizard authenticates
+  and supplies the photo/video folders automatically. PIN is not saved. Only this
+  bundled isolated test server can be configured; a live/older server is refused.
+4 TRY IT: Run sample import. Wait for Lightroom, brighten a sample, select it and
+  Export edited photographs to Memories. Wait 60+ seconds; view it as a test guest.
+5 CHECK: Check everything reports folders, three-copy verification, actual plugin
+  receipts, actual Memories index and real Event Log acknowledgement separately.
+  Confirm the visual edit only after you really saw it. Nothing is marked complete
+  merely because you pressed Next. The wizard can be reopened at any time.
+
+Samples never post to the live Event Log. For actual reporting later, enable
+USE REAL IMPORTS in Admin and use a genuine not-yet-logged tour with correct counts.
+A read-only Event Log connection check is not a real-record delivery test.
+Lightroom Classic 12.5+ and existing trusted Memories SERVER 0.8.5 are still required.
+Adobe plugin registration, XMP setting and visual checks require your input.
+No production data, catalogues or installed Memories databases are migrated.
+SD originals remain retained. Updates remain notify-only and manually applied.
+Local test folders are not independent production backups; six-PC/NAS field tests
+are still required. If any step fails, it stays pending and shows the reason.
+
+Previous manual reference (wizard replaces most of these setup steps):
+
 TPS PHOTO IMPORT & BACKUP — LIGHTROOM / MEMORIES SUITE
 1.4.1-lrc-test.2 — 29 December 2026
 

@@ -3,7 +3,7 @@ return {
   LrSdkMinimumVersion = 6.0,
   LrToolkitIdentifier = 'com.tangaloomaphotoshop.photoimport.lrc.test1',
   LrPluginName = 'TPS Photo Import Connect TEST',
-  VERSION = { major=1, minor=4, revision=1, build=2 },
+  VERSION = { major=1, minor=4, revision=1, build=3 },
   LrForceInitPlugin = true,
   LrInitPlugin = 'AutoStart.lua',
   LrEnablePlugin = 'AutoStart.lua',
@@ -11,6 +11,7 @@ return {
   LrShutdownPlugin = 'AutoStop.lua',
   LrShutdownApp = 'AutoStop.lua',
   LrLibraryMenuItems = {
+    { title='TPS: Guided setup', file='Wizard.lua' },
     { title='TPS: Configure Import & Backup connection', file='Configure.lua' },
     { title='TPS: Configure event presets', file='Presets.lua' },
     { title='TPS: Configure automatic import', file='AutoConfigure.lua' },

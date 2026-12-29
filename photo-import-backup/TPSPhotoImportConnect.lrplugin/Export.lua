@@ -71,6 +71,7 @@ M.task('TPS export to Memories',function()
   if F.exists(dest) then error('Another export published this event first; existing event kept') end
   local ok,why=os.rename(ready,dest)
   if not ok then error('Finished event not published: '..tostring(why)) end
+  require('WizardAck').write('wizard-export.tsv',{event=event,folder=dest,count=count})
   progress:done()
   D.message('Finished photographs exported',count..' photographs published to:\n'..dest..'\n\nTPS Memories direct Lightroom intake normally needs 60+ seconds for stable scans and previews. The SD card, local safety cache and both backups were not modified.','info')
 end)

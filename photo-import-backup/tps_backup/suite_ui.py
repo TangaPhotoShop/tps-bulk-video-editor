@@ -28,6 +28,10 @@ class SuiteUI:
         ttk.Label(box,text='Version '+__version__+'  •  Updates notify only; staff choose when to apply.').pack(anchor='w',pady=8)
         steps='1  TPS copies and verifies → 2  Lightroom imports by reference → 3  Staff edit and export → 4  Memories picks up finished JPEGs.'
         tk.Label(box,text=steps,bg='#EEF3F4',fg='#17343B',wraplength=800,justify='left').pack(anchor='w',pady=(0,18))
+        from .setup_wizard import open_wizard
+        ttk.Button(box,text='SIMPLE SETUP WIZARD',command=lambda:open_wizard(self)).pack(anchor='w',pady=6)
+        if not self.storage.get_setting('wizard_started',False) and '--ui-self-test' not in sys.argv:
+            self.after(500,lambda:open_wizard(self))
         actions=tk.Frame(box,bg='#FFFFFF');actions.pack(fill='x',pady=6)
         ttk.Button(actions,text='Install / update Lightroom plug-in',command=self.install_suite_plugin).pack(anchor='w',padx=14,pady=(12,6))
         self.suite_plugin_label=tk.Label(actions,text='One-time registration in Lightroom Plug-in Manager.',bg='white',wraplength=780,justify='left')

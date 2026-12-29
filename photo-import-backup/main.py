@@ -76,6 +76,10 @@ if __name__ == "__main__":
         from tps_backup.suite_components import payload_root
         assert (payload_root()/"lightroom-plugin.zip").is_file()
         assert (payload_root()/"memories-test.zip").is_file()
+        from tps_backup.setup_wizard import SetupWizard
+        wizard=SetupWizard(app)
+        for step in range(5):wizard.show(step)
+        wizard.destroy()
         app.destroy()
         Path("tps_ui_self_test.txt").write_text("OK isolated Lightroom test UI", encoding="utf-8")
         raise SystemExit(0)

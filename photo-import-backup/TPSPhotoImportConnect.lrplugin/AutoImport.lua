@@ -101,6 +101,7 @@ function A.importEvent(catalog,item,preset)
     added=added+a;existing=existing+e
     Tasks.yield()
   end
+  require('WizardAck').write('wizard-import.tsv',{event=item.event,folder=item.folder,count=#files})
   return true,added,existing
 end
 function A.tick()
