@@ -1,0 +1,52 @@
+name: TPS Folder Workflow Test 1 - no Lightroom plugin
+on:
+  push:
+    branches: [photo-import-folder-test1-20261230]
+    paths: ['folder-workflow-test/**', '.github/workflows/photo-import-folder-test.yml']
+permissions:
+  contents: read
+jobs:
+  windows-test-build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: folder-workflow-test
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Verify real folder workflow and Memories backend
+        run: |
+          Copy-Item Memories/app/web/index.template.html Memories/app/web/index.html
+          python -m compileall -q main.py tps_backup tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build separate portable Windows executable
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name "TPS.Photo.Import.Backup.Folder.Test" --icon "assets/tps_photo_backup.ico" --collect-all dropbox main.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check compiled modules and actual Windows interface
+        run: |
+          $exe = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.Folder.Test.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Compiled module check failed' }
+          if ((Get-Content 'module-test.txt' -Raw) -notlike 'OK plugin-free*') { throw 'Missing module result' }
+          $p = Start-Process -FilePath $exe -ArgumentList '--ui-self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Windows UI check failed' }
+          if ((Get-Content 'ui-test.txt' -Raw) -notlike 'OK actual Windows*') { throw 'Missing UI result' }
+          Copy-Item START_HERE.txt dist/
+          Copy-Item module-test.txt,ui-test.txt dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TPS_Folder_Workflow_Test_1_EXE
+          path: folder-workflow-test/dist
+          retention-days: 30

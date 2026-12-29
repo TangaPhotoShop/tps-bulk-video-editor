@@ -1,0 +1,7 @@
+TPS Memories uses the following separate components:
+- Node.js 24.24.0 LTS, official Windows x64 release, see runtime/LICENSE.
+- FFmpeg 9.1 Windows x64 essentials, see FFmpeg-LICENSE.txt and FFmpeg-SOURCE.txt.
+- NSIS conventional installer tooling, zlib/libpng license with separate compressor licenses:
+  https://nsis.sourceforge.io/License
+- Windows .NET Framework / built-in Windows components and the workstation's installed browser.
+The installer does not change any global runtimes or install Node.js for other applications.

@@ -1,0 +1,10 @@
+FFmpeg 9.1 Windows x64 essentials build.
+Independent executable invoked as a separate process, not linked into TPS Memories.
+Archive: https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip
+Archive SHA256:
+b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd
+Upstream source and license: https://ffmpeg.org/download.html and https://ffmpeg.org/legal.html
+Build supplier / mirror and library configuration: https://www.gyan.dev/ffmpeg/builds/
+GPL requirements: the release owner must verify and make the complete exact Corresponding Source,
+including applicable dependencies and build instructions available to recipients as required by the license.
+DO NOT DISTRIBUTE THIS CANDIDATE until the corresponding-source compliance review is complete.

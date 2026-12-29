@@ -1,0 +1,108 @@
+TPS PHOTO IMPORT & BACKUP - FOLDER TEST 1
+Version 1.4.2-folder-test.1 | Windows | No Lightroom plug-in
+
+THIS IS A SEPARATE TEST. DO NOT UNINSTALL OR REPLACE YOUR LIVE PROGRAM.
+Extract the WHOLE ZIP into a new local folder, for example:
+C:\TPS TESTS\TPS_Folder_Workflow_Test_1
+Do not run from inside the ZIP. Keep the EXE and Memories folder together.
+
+WHAT THIS TEST DOES
+- Uses its own settings: %LOCALAPPDATA%\TPSPhotoImportFolderTEST1
+- Creates a marked test workspace: %USERPROFILE%\TPS_FOLDER_WORKFLOW_TEST_1
+- Creates two retained photo folders: Originals and Memories.
+- Copy 3 is the Dropbox original backup. It is NOT CONNECTED in this test.
+- Sample Card contains artificial input photos; it is not an extra retained backup.
+- The Memories test uses http://127.0.0.1:8898 and its own local database.
+- No live settings/credentials are copied. No live Event Log or Dropbox writes.
+- No plug-in, Lightroom startup task, catalogue editing, or card deletion.
+- Full-size photo archives/revisions are not retained. Small thumbnail caches are rebuilt.
+
+FIRST TEST - ABOUT 10 MINUTES
+1. Run TPS.Photo.Import.Backup.Folder.Test.exe.
+2. Click Use sample photos, then IMPORT & VERIFY. Confirm the TEST folder.
+   The app copies, renames and verifies the three photos in Originals and Memories.
+3. On Events & editing, click Open Memories test. Create a NEW four-digit TEST PIN.
+   Use that same test PIN in the browser test controls.
+4. Select the imported event in the importer and click 1. Edit event.
+   It pauses that event in the test kiosk and opens its Originals folder.
+5. In Lightroom, use File > New Catalog. Name it TPS_FOLDER_TEST_1 and put it
+   on this PC's local disk, outside the Originals and Memories photo folders.
+   This is your separate TEST catalogue. Do not use the recovered live catalogue.
+   If you need to return to live work, File > Open Catalog lets you choose your
+   known working catalogue. This app never changes the catalogue for you.
+6. In the TEST catalogue: Import > select this event's Originals folder > ADD.
+   ADD links to the existing photo files; do not choose Copy or Move.
+   Do not import the Memories folder. No plug-in is needed.
+   Keep automatic XMP writeback OFF in the TEST catalogue. Original JPEGs are read-only.
+7. Develop one photo with a very obvious exposure/crop change.
+8. In the importer click Copy export folder for that selected event.
+   In Lightroom select the edited photo > Export:
+     Export To: Specific folder > paste the copied Memories event folder.
+     Put in Subfolder: OFF.
+     Rename To: OFF (keep exact filenames, including original numbers).
+     File Settings: JPEG; Quality 95; sRGB.
+     Resize to Fit: OFF. Watermark: OFF. Add to This Catalog: OFF.
+     Existing Files: Ask What To Do; choose Overwrite for this TEST export.
+   The export folder MUST end in Memories\<the event>, not Originals.
+   Wait until Lightroom's export has finished.
+9. In the test Memories browser, click Check for updated photos.
+   You should see "1 updated photos available" for that event.
+   Click Refresh photos (or 2. Refresh photos in the importer).
+   It verifies the JPEGs and protected originals and refreshes the previews.
+10. Click Open test kiosk. Start a NEW test guest collection with a departure
+    date that includes the event. Select the matching event/date/time and
+    check the changed image. The photo count should still be three.
+    For a second edit/export test, do it BEFORE identifying/favouriting photos.
+    A guest collection using the event blocks further editing in this pilot.
+
+CHECK EVENT LOG INFORMATION WITHOUT TOUCHING LIVE STATISTICS
+Select the event in the importer > View Event Log test record.
+It includes event/date/time/photographer, guest or bike counts, selected/excluded
+photo counts, import ID, machine ID, folder name and verification status.
+This is a LOCAL PREVIEW ONLY. It creates no live Event Log entry.
+Refreshes do not create a second event or add guest counts again.
+Live Event Log delivery and real Dropbox backup still require a later separately
+configured field test; they are deliberately not enabled in this isolated pilot.
+
+RE-EDIT / START AGAIN
+Lightroom always reads the untouched Originals. Reopen the same TEST catalogue,
+adjust the existing Develop settings, then export again over Memories.
+To start the edit from scratch, select the Originals in Lightroom Develop and
+click Reset, then develop/export. No extra full-size copy is needed.
+Do not replace Lightroom's source files with its own rendered exports.
+
+GUEST / ORDER CHECK
+Once a test guest identifies or favourites a photo, Edit event must refuse that
+event. Existing selections are kept. This conservative first test does not
+silently change any image already used by a guest or order.
+Always click Edit event BEFORE overwriting exports. Outside programs can bypass
+a folder pause; the app cannot stop arbitrary manual file changes in Explorer.
+
+IF AN EXPORT OR REFRESH IS INTERRUPTED
+The event stays paused. Finish exporting complete JPEGs with the same filenames,
+then click Refresh photos again. Originals and the source card remain available.
+There is no hidden fourth permanent photo backup or full-size rollback archive.
+Do not manually delete the test event's .TPS-REPLACING.json marker.
+
+ON ANOTHER PC
+Photos can be on a marked TEST network workspace selected in Setup BEFORE the
+first import. Each PC's Lightroom catalogue must stay on its local disk. One PC
+should finish each event's editing/export. Sharing JPEG folders does not sync
+unfinished Lightroom edits or catalogues. Multi-PC production rollout is not
+validated by this single-computer pilot.
+
+UPDATES
+Setup > choose a test update folder > Check for software updates.
+The channel is FOLDER TEST only. Updates never install automatically.
+When a newer verified ZIP is found, close this test, extract it into a NEW local
+program folder and run the new test EXE. Keep its complete Memories folder.
+Do not overwrite a live installation or point a live updater at these files.
+
+CLOSE
+Close TPS Photo Import & Backup to stop only the Memories process it started.
+It does not close Lightroom or your live Memories server.
+
+VALIDATION LIMIT
+Automated checks exercise real JPEGs, the Memories SQLite index/HTTP server,
+stable photo IDs, changed previews, blocked guest references and isolated paths.
+Actual Adobe Lightroom import/develop/export must be confirmed by this manual test.
