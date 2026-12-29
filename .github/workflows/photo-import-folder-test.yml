@@ -43,10 +43,18 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--ui-self-test' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw 'Windows UI check failed' }
           if ((Get-Content 'ui-test.txt' -Raw) -notlike 'OK actual Windows*') { throw 'Missing UI result' }
+          python ci/prepare_launcher_test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $p = Start-Process -FilePath $exe -ArgumentList '--launcher-self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Packaged Memories launcher restart check failed' }
+          if ((Get-Content 'launcher-test.txt' -Raw) -notlike 'OK actual packaged*') { throw 'Missing launcher result' }
+          Copy-Item launcher-test.txt dist/
           Copy-Item START_HERE.txt dist/
           Copy-Item module-test.txt,ui-test.txt dist/
       - uses: actions/upload-artifact@v4
         with:
           name: TPS_Folder_Workflow_Test_1_EXE
-          path: folder-workflow-test/dist
+          path: |
+            folder-workflow-test/dist/*.exe
+            folder-workflow-test/dist/*.txt
           retention-days: 30

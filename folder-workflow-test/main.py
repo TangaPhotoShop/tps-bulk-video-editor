@@ -1,7 +1,10 @@
 import sys
 from pathlib import Path
 if __name__=='__main__':
-    if '--self-test' in sys.argv:
+    if '--launcher-self-test' in sys.argv:
+        from tps_backup.folder_self_test import check_launcher
+        check_launcher()
+    elif '--self-test' in sys.argv:
         from tps_backup.folder_workflow import FolderEngine, MemoriesProcess
         from tps_backup.folder_ui import FolderApp
         from tps_backup.storage import APP_NAME

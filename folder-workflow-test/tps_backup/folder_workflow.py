@@ -158,8 +158,9 @@ class MemoriesProcess:
                 raise BackupError('Bundled Memories file failed verification: '+rel)
         import socket
         with socket.socket() as s:
-            try:s.bind(('127.0.0.1',PORT))
-            except OSError as exc:raise BackupError('The separate test port is in use. Close the other folder test; leave the live server alone.') from exc
+            s.settimeout(1)
+            if s.connect_ex(('127.0.0.1',PORT))==0:
+                raise BackupError('The separate test port is in use. Close the other folder test; leave the live server alone.')
         data=self.storage.db_path.parent/'Memories Data';data.mkdir(exist_ok=True)
         normal_folder(data)
         self.token=uuid.uuid4().hex+uuid.uuid4().hex
