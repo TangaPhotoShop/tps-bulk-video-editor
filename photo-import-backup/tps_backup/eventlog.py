@@ -11,7 +11,7 @@ from .storage import Storage
 DEFAULT_EVENTLOG_ENDPOINT = "https://tps-event-log-import-api-production.up.railway.app/api/photo-import"
 DEFAULT_EVENTLOG_HEALTH = "https://tps-event-log-import-api-production.up.railway.app/health"
 DEFAULT_EVENTLOG_AUTH_TEST = "https://tps-event-log-import-api-production.up.railway.app/api/auth-test"
-DEFAULT_EVENTLOG_IMPORT_KEY = "gkq-yDOoj8rao_HLsN4cPovcMBJXKb5aRpM-l8s5eSc"
+DEFAULT_EVENTLOG_IMPORT_KEY = ""
 
 
 def utc_now() -> str:
@@ -40,6 +40,9 @@ class EventLogClient:
         self.storage.queue_event(job_id, payload, utc_now())
 
     def test_connection(self) -> tuple[bool, str]:
+        return False, "Isolated Lightroom test: live Event Log disabled"
+
+    def _unused_live_test_connection(self) -> tuple[bool, str]:
         try:
             req = urllib.request.Request(
                 DEFAULT_EVENTLOG_AUTH_TEST,
@@ -68,7 +71,7 @@ class EventLogClient:
             return False, str(exc)
 
     def try_send_job(self, job_id: str) -> tuple[bool, str]:
-        enabled = bool(self.storage.get_setting("eventlog_enabled", True))
+        enabled = False  # Isolated test must never post jobs to the live Event Log
         if not enabled:
             self.storage.update_event_queue(job_id, "disabled", utc_now(), "Event Log sync disabled")
             return False, "Event Log sync disabled"

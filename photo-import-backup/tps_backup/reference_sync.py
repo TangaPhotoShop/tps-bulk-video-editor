@@ -37,6 +37,7 @@ class ReferenceDataClient:
         }
 
     def _request(self, method: str, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        raise ReferenceSyncError("Shared reference sync is disabled in this isolated test")
         body = None if payload is None else json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
             REFERENCE_BASE + path,
@@ -106,6 +107,7 @@ class ReferenceDataClient:
         return self._apply(data)
 
     def push(self, photographers: list[dict[str, Any]], events: list[dict[str, Any]]) -> dict[str, Any]:
+        return self._apply({"photographers": photographers, "events": events, "revision": 0, "updatedAt": "test-local"})
         revision = int(self.storage.get_setting("reference_revision", 0) or 0)
         if revision < 1:
             self.sync()

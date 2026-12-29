@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Any
 
 from .storage import Storage
+from .lightroom_bridge import publish_verified_event
 from .eventlog import EventLogClient
 from .dropbox_client import DROPBOX_DESTINATION
 
@@ -573,6 +574,34 @@ class BackupEngine:
         if cb:
             cb(ProgressEvent(**kwargs))
 
+    def _publish_lightroom(self, manifest: dict) -> None:
+        try:
+            marker = publish_verified_event(manifest)
+            manifest["lightroom"] = {"status": "ready", "marker": str(marker)}
+        except Exception as exc:
+            manifest["lightroom"] = {"status": "waiting", "error": str(exc)}
+        self.storage.save_manifest(manifest["job_id"], manifest)
+        self._log_stage(manifest["job_id"], "lightroom", manifest["lightroom"]["status"],
+                        manifest["lightroom"].get("marker", manifest["lightroom"].get("error", "")))
+
+    def retry_lightroom(self, job_id: str) -> dict:
+        manifest = self.storage.load_manifest(job_id)
+        if not manifest:
+            raise BackupError("Import manifest not found")
+        if not self.storage.get_setting("lightroom_enabled", False):
+            raise BackupError("Lightroom handoff is disabled")
+        folder = Path(manifest["backups"]["backup1"]["path"])
+        slot = self._acquire_network_slot(job_id)
+        locks = []
+        try:
+            for key in ("backup1", "backup2"):
+                locks.append(self._acquire_folder_lock(Path(manifest["backups"][key]["path"]), job_id))
+            self._publish_lightroom(manifest)
+        finally:
+            for lock in reversed(locks): lock.unlink(missing_ok=True)
+            slot.unlink(missing_ok=True)
+        return manifest
+
     def run_normal(self, spec: BackupJobSpec, progress: Callable[[ProgressEvent], None] | None = None) -> dict[str, Any]:
         """Create a verified local safety copy first, then two sequential network copies.
 
@@ -795,6 +824,8 @@ class BackupEngine:
             self.storage.upsert_job(self._job_row(manifest, manifest_path))
             self._log_stage(job_id, "pre_delete_gate", "verified", "Local cache + Backup 1 + Backup 2 fully SHA-256 verified")
 
+            if self.storage.get_setting("lightroom_enabled", False):
+                self._publish_lightroom(manifest)
             payload = self._event_payload(manifest)
             payload["machine_id"] = self.machine_id
             payload["safety_cache_status"] = manifest["backups"]["local_cache"]["status"]

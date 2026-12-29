@@ -32,6 +32,7 @@ from .backup_engine import (
     safe_time_code,
 )
 from . import __version__ as APP_VERSION
+from .lightroom_bridge import write_connection
 from .storage import Storage
 from .dropbox_client import DropboxBackupClient, DROPBOX_DESTINATION, DropboxBackupError, DropboxUploadPaused
 from .reference_sync import ReferenceDataClient, ReferenceSyncError, ReferenceSyncConflict
@@ -193,7 +194,7 @@ def windows_keep_awake(enable: bool) -> None:
 class TPSApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("TPS Photo Import & Backup")
+        self.title("TPS Photo Import & Backup — Lightroom TEST 1")
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         w = min(1480, max(1120, sw - 40))
         h = min(900, max(720, sh - 90))
@@ -245,7 +246,7 @@ class TPSApp(tk.Tk):
         self.after(300, self.poll_queue)
         self.after(700, lambda: self.monitor_sd_cards(initial=True))
         self.after(1000, self.auto_check_connections_on_load)
-        self.after(1350, self.auto_sync_reference_data)
+        self.after(1350, lambda: self.refresh_reference_sync_status("TEST: local photographer/event lists", ORANGE))
         self.after(1800, self.start_pending_dropbox_sync)
         self.after(2600, self.auto_sync_eventlog_queue)
         self.after(5000, self.start_safety_cache_cleanup)
@@ -322,7 +323,7 @@ class TPSApp(tk.Tk):
             self.nav_buttons[key] = b
 
         tk.Frame(self.nav, bg=NAV).pack(expand=True, fill="both")
-        tk.Label(self.nav, text=f"VERSION {APP_VERSION}\nWindows desktop edition\n2 local verified • Dropbox cloud • Offline-safe", bg=NAV, fg="#8FA6AD", justify="left", font=("Segoe UI", 8)).pack(anchor="w", padx=22, pady=20)
+        tk.Label(self.nav, text=f"VERSION {APP_VERSION}\nLIGHTROOM TEST 1\nSD originals retained • Separate test settings", bg=NAV, fg="#8FA6AD", justify="left", font=("Segoe UI", 8)).pack(anchor="w", padx=22, pady=20)
 
         self.pages = {}
         for key in ("import", "history", "admin"):
@@ -589,7 +590,7 @@ class TPSApp(tk.Tk):
         ttk.Button(backup, text="Check network now", style="Secondary.TButton", command=self.check_network).grid(row=4, column=0, sticky="ew", padx=14, pady=(6, 7))
 
         self.delete_var = tk.BooleanVar(value=bool(self.storage.get_setting("delete_after_verified_default", False)))
-        ttk.Checkbutton(backup, text="Delete imported files from SD after final 3-copy verification", variable=self.delete_var).grid(row=5, column=0, sticky="w", padx=14, pady=(0, 5))
+        ttk.Checkbutton(backup, text="TEST BUILD — SD originals retained", variable=self.delete_var, state="disabled").grid(row=5, column=0, sticky="w", padx=14, pady=(0, 5))
 
         self.folder_preview = tk.Label(backup, text="Folder preview: —", bg=CARD, fg=MUTED, anchor="w", justify="left", font=("Consolas", 8))
         self.folder_preview.grid(row=6, column=0, sticky="ew", padx=14, pady=(0, 5))
@@ -1165,6 +1166,8 @@ class TPSApp(tk.Tk):
                     self.handle_progress(payload)
                 elif kind == "done":
                     self.handle_done(*payload)
+                elif kind == "lrc_retry":
+                    messagebox.showinfo("Lightroom handoffs", f"{payload[0]} ready; {payload[1]} still waiting. See backup history stage logs for details.", parent=self)
                 elif kind == "sd_delete_done":
                     self.handle_sd_delete_done(payload)
                 elif kind == "sd_delete_error":
@@ -1398,6 +1401,11 @@ class TPSApp(tk.Tk):
             return
 
         self.progress["value"] = 100
+        lrc = manifest.get("lightroom", {})
+        if lrc.get("status") == "waiting":
+            messagebox.showwarning("Backup verified — Lightroom waiting", lrc.get("error", "Handoff not yet ready") + "\n\nYour three backup copies are retained. Retry from Admin after resolving the issue.", parent=self)
+        elif lrc.get("status") == "ready":
+            self.progress_text.configure(text="Lightroom ready — verified event queued for the central editing catalogue")
         selected_n = len(manifest["selected_files"])
         excluded_n = manifest["excluded_count"]
         self.set_banner(
@@ -1405,7 +1413,7 @@ class TPSApp(tk.Tk):
             GREEN,
         )
 
-        if self.delete_var.get():
+        if False:  # Test GUI always retains SD originals
             yes = messagebox.askyesno(
                 "Final safety check before clearing SD card",
                 f"{selected_n} selected JPEGs currently have THREE exact verified copies:\n\n"
@@ -1914,7 +1922,7 @@ class TPSApp(tk.Tk):
         tk.Label(syscard, text="days minimum; cache is released only after Dropbox is also verified.", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=4, column=2, sticky="w", padx=(8,16), pady=7)
 
         self.admin_delete_default_var = tk.BooleanVar()
-        ttk.Checkbutton(syscard, text="Pre-select 'Delete imported SD files after final 3-copy verification'", variable=self.admin_delete_default_var).grid(row=5, column=0, columnspan=3, sticky="w", padx=16, pady=(7,4))
+        ttk.Checkbutton(syscard, text="TEST BUILD — SD deletion unavailable in the interface", variable=self.admin_delete_default_var, state="disabled").grid(row=5, column=0, columnspan=3, sticky="w", padx=16, pady=(7,4))
         tk.Label(syscard, text="Deletion is blocked unless the local safety cache, Backup 1 and Backup 2 are all SHA-256 verified again immediately before clearing the card.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=900, justify="left").grid(row=6, column=0, columnspan=3, sticky="w", padx=16, pady=(0,14))
 
         people = tk.Frame(inner, bg=CARD, highlightbackground=LINE, highlightthickness=1)
@@ -1961,11 +1969,72 @@ class TPSApp(tk.Tk):
         ttk.Button(eb, text="Edit", style="Secondary.TButton", command=self.admin_edit_event).pack(side="left", padx=6)
         ttk.Button(eb, text="Remove", style="Secondary.TButton", command=self.admin_remove_event).pack(side="left")
 
+        self.build_lightroom_admin(inner)
         savebar = tk.Frame(inner, bg=BG)
-        savebar.grid(row=5, column=0, sticky="ew", pady=(2, 20))
+        savebar.grid(row=6, column=0, sticky="ew", pady=(2, 20))
         ttk.Button(savebar, text="Test connections", style="Secondary.TButton", command=self.admin_test_locations).pack(side="left")
         ttk.Button(savebar, text="Run speed test", style="Secondary.TButton", command=self.admin_speed_test).pack(side="left", padx=8)
         ttk.Button(savebar, text="SAVE ADMIN SETTINGS", style="Primary.TButton", command=self.save_admin_settings).pack(side="right")
+
+    def build_lightroom_admin(self, inner):
+        box = tk.Frame(inner, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        box.grid(row=5, column=0, sticky="ew", pady=(0, 12))
+        box.grid_columnconfigure(1, weight=1)
+        tk.Label(box, text="LIGHTROOM → TPS MEMORIES", bg=CARD, fg=GOLD, font=("Segoe UI Semibold", 10)).grid(row=0, column=0, columnspan=3, sticky="w", padx=16, pady=12)
+        self.lrc_enabled_var = tk.BooleanVar(value=bool(self.storage.get_setting("lightroom_enabled", True)))
+        ttk.Checkbutton(box, text="Send events to Lightroom after all three copies are verified", variable=self.lrc_enabled_var).grid(row=1, column=0, columnspan=3, sticky="w", padx=16)
+        tk.Label(box, text="Finished photos folder", bg=CARD, fg=INK).grid(row=2, column=0, sticky="w", padx=16, pady=10)
+        self.lrc_finished_var = tk.StringVar(value=self.storage.get_setting("lightroom_finished_root", ""))
+        ttk.Entry(box, textvariable=self.lrc_finished_var).grid(row=2, column=1, sticky="ew", padx=8)
+        ttk.Button(box, text="Browse", command=lambda: self.admin_browse(self.lrc_finished_var)).grid(row=2, column=2, padx=16)
+        ttk.Button(box, text="SAVE LIGHTROOM CONNECTION", command=self.save_lightroom_connection).grid(row=3, column=0, columnspan=2, sticky="w", padx=16, pady=(0,8))
+        tk.Label(box, text="Lightroom watches Backup 1. Choose a separate, empty finished-photo folder for this test. Install the included TPS Photo Import Connect TEST plug-in on the editing PC only.", wraplength=820, justify="left", bg=CARD, fg=MUTED).grid(row=4, column=0, columnspan=3, sticky="w", padx=16, pady=(0,12))
+        ttk.Button(box, text="CREATE LOCAL TEST FOLDERS + SAMPLE PHOTOS", command=self.create_lightroom_test_data).grid(row=6, column=0, columnspan=3, sticky="w", padx=16, pady=(0,12))
+        ttk.Button(box, text="Retry waiting Lightroom handoffs", command=self.retry_lightroom_handoffs).grid(row=5, column=0, columnspan=2, sticky="w", padx=16, pady=(0,12))
+
+    def create_lightroom_test_data(self):
+        from .test_data import prepare_test_data
+        if self.backup_in_progress:
+            return
+        try:
+            root, source = prepare_test_data(self.storage)
+            self.lrc_finished_var.set(self.storage.get_setting("lightroom_finished_root"))
+            self.lrc_enabled_var.set(True)
+            self.load_admin_settings()
+            self.source_var.set(str(source))
+            self.scan_source()
+            self.refresh_backup_destination_labels()
+            messagebox.showinfo("Local test ready", "Sample photos and separate test folders are ready under:\n" + str(root) + "\n\nConfigure the Lightroom TEST plug-in to watch the Backup 1 parent shown in Admin. Use the sample source for your first import.", parent=self)
+        except Exception as exc:
+            messagebox.showerror("Test setup", str(exc), parent=self)
+
+    def save_lightroom_connection(self):
+        try:
+            self.save_admin_settings(show_message=False)
+            self.storage.set_setting("lightroom_enabled", bool(self.lrc_enabled_var.get()))
+            self.storage.set_setting("lightroom_finished_root", self.lrc_finished_var.get().strip())
+            path = write_connection(self.storage)
+            messagebox.showinfo("Lightroom connection", "Connection saved. In the TEST Lightroom plug-in, configure automatic import using this Backup 1 parent:\n\n" + str(path.parent), parent=self)
+        except Exception as exc:
+            messagebox.showerror("Lightroom connection", str(exc), parent=self)
+
+    def retry_lightroom_handoffs(self):
+        if self.backup_in_progress:
+            messagebox.showinfo("Lightroom", "Finish the active import first.", parent=self)
+            return
+        def worker():
+            done, waiting = 0, 0
+            for row in self.storage.list_jobs():
+                try:
+                    manifest = self.storage.load_manifest(row["id"])
+                    if manifest and manifest.get("status") == "verified_safety_plus_2_network_dropbox_pending" and manifest.get("lightroom", {}).get("status") != "ready":
+                        updated = self.engine.retry_lightroom(row["id"])
+                        if updated.get("lightroom", {}).get("status") == "ready": done += 1
+                        else: waiting += 1
+                except Exception:
+                    waiting += 1
+            self.msg_queue.put(("lrc_retry", (done, waiting)))
+        threading.Thread(target=worker, daemon=True).start()
 
     def admin_browse(self, var: tk.StringVar):
         p = filedialog.askdirectory(title="Select folder", parent=self)
@@ -2194,8 +2263,8 @@ class TPSApp(tk.Tk):
         self.storage.set_setting("dropbox_app_key", self.dropbox_app_key_var.get().strip())
         self.storage.set_setting("network_concurrency_limit", max(1, min(6, int(self.admin_network_limit_var.get() or 2))))
         self.storage.set_setting("safety_cache_retention_days", max(1, min(30, int(self.admin_cache_retention_var.get() or 7))))
-        self.storage.set_setting("delete_after_verified_default", bool(self.admin_delete_default_var.get()))
-        self.delete_var.set(bool(self.admin_delete_default_var.get()))
+        self.storage.set_setting("delete_after_verified_default", False)
+        self.delete_var.set(False)
         self.load_reference_data()
         self.refresh_backup_destination_labels()
         if show_message:

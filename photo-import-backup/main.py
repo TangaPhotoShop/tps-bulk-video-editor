@@ -12,6 +12,8 @@ def packaged_self_test() -> int:
         import tps_backup.eventlog
         import tps_backup.dropbox_client
         import tps_backup.backup_engine
+        import tps_backup.lightroom_bridge
+        import tps_backup.test_data
         import tps_backup.reference_sync
         from tps_backup.ui import TPSApp
 
@@ -45,11 +47,23 @@ def packaged_self_test() -> int:
 if __name__ == "__main__":
     if "--self-test" in sys.argv:
         raise SystemExit(packaged_self_test())
+    if "--ui-self-test" in sys.argv:
+        from tps_backup.ui import TPSApp
+        app = TPSApp()
+        app.withdraw()
+        app.update_idletasks()
+        assert hasattr(app, "lrc_finished_var") and hasattr(app, "retry_lightroom_handoffs")
+        assert "LRCTest1" in str(app.storage.db_path)
+        assert not app.delete_var.get()
+        app.destroy()
+        Path("tps_ui_self_test.txt").write_text("OK isolated Lightroom test UI", encoding="utf-8")
+        raise SystemExit(0)
+
 
     if sys.platform == "win32":
         try:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-                "TangaloomaPhotoShop.TPSPhotoImportBackup.SDTPSV4"
+                "TangaloomaPhotoShop.TPSPhotoImportBackup.LRC_TEST1"
             )
         except Exception:
             pass

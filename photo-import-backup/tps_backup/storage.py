@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterable
 
-APP_NAME = "TPSPhotoImportBackup"
+APP_NAME = "TPSPhotoImportBackupLRCTest1"
 
 
 def app_data_dir() -> Path:
@@ -27,21 +27,23 @@ MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
 DEFAULT_SETTINGS: dict[str, Any] = {
     "backup1_path": "",
     "backup2_path": "",
-    "safety_cache_path": str(Path.home() / "TPS PHOTO SAFETY CACHE"),
+    "safety_cache_path": str(Path.home() / "TPS LRC TEST 1" / "Safety Cache"),
     "safety_cache_retention_days": 7,
     "network_concurrency_limit": 2,
-    "emergency_path": str(Path.home() / "TPS Emergency Photo Backup"),
+    "emergency_path": str(Path.home() / "TPS LRC TEST 1" / "Emergency"),
     "eventlog_url": "https://tps-event-log-import-api-production.up.railway.app/api/photo-import",
-    "eventlog_api_key": "gkq-yDOoj8rao_HLsN4cPovcMBJXKb5aRpM-l8s5eSc",
-    "eventlog_enabled": True,
+    "eventlog_api_key": "",
+    "eventlog_enabled": False,
     "dropbox_app_key": "",
     "dropbox_refresh_token": "",
     "dropbox_account_name": "",
     "dropbox_account_email": "",
     "dropbox_root_namespace_id": "",
     "dropbox_destination": "/TPS/TOUR PHOTO BACKUPS/From TEMP CLOUD FOLDER",
-    "dropbox_enabled": True,
+    "dropbox_enabled": False,
     "delete_after_verified_default": False,
+    "lightroom_enabled": True,
+    "lightroom_finished_root": "",
     "reference_revision": 0,
     "reference_updated_at": "",
     "reference_last_sync_at": "",

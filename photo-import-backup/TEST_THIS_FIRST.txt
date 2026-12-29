@@ -1,0 +1,89 @@
+TPS PHOTO IMPORT & BACKUP + LIGHTROOM + MEMORIES
+Version 1.4.1-lrc-test.1 — 29 December 2026
+
+FIRST TEST: use the central Lightroom editing computer only.
+This is a portable test EXE, not an installer. It uses its own local settings/history
+(TPSPhotoImportBackupLRCTest1), retains SD originals in the interface, and does not
+send test records to the live Event Log or alter shared staff/event reference lists.
+Your installed TPS Import & Backup and its settings are not upgraded by this ZIP.
+This candidate extends the verified saved v1.4.0 release source, not a confirmed
+exact dev.6 source snapshot. Dropbox starts disconnected in these separate settings.
+
+1. Extract ALL files into a permanent local folder. Close the normal import app
+   for the first test. Open TPS.Photo.Import.Backup.LRC.Test.1.exe.
+   Open Admin with your usual manager code (4115). Under LIGHTROOM → TPS MEMORIES,
+   click CREATE LOCAL TEST FOLDERS + SAMPLE PHOTOS. This creates local sample
+   originals and separate Safety Cache, Backup 1, Backup 2 and Finished Photos
+   folders under your Windows user folder\TPS LRC TEST 1.
+   These local folders exercise the workflow on one PC; they are NOT independent
+   disaster-recovery backups. No production network folders are required.
+
+2. Use a disposable Lightroom Classic catalogue on this same PC. Under Catalogue
+   Settings > Metadata, turn OFF Automatically write changes into XMP. The plug-in
+   never writes originals, but Lightroom's own metadata-writeback settings can.
+   Keep Lightroom Classic 12.5+ open. File > Plug-in Manager > Add:
+       TPSPhotoImportConnect.lrplugin
+   Add the WHOLE folder from this extracted kit. Its TEST name and separate toolkit
+   ID keep it independent of the older TPS Memories Connect plug-in. Pause the old
+   watcher's automation for this test to avoid competing workflows.
+
+3. Library > Plug-in Extras > TPS: Configure event presets. Choose your existing
+   activity preset, or explicitly select Import as shot — no preset for ATV.
+   Unmapped activities wait. Then TPS: Configure automatic import: choose
+       <your Windows user folder>\TPS LRC TEST 1\Backup 1
+   WATCH NEW EVENTS ONLY is appropriate before your first sample import.
+   If you already imported the sample batch, choose INCLUDE EXISTING VERIFIED EVENTS.
+   The connection file created by step 1 supplies the finished folder automatically.
+   Keep this watcher on ONE central Lightroom editing PC. It checks about every 15 s.
+
+4. Back in TPS Import & Backup > Import Event: the sample SD folder is selected.
+   Choose Steve, ATV, today's date and an unused time. Review the plan and click
+   BACK UP & COMPLETE. The samples deliberately use camera numbers 0123, 0876 and
+   a second 0123. Check that output names retain 0123, 0876 and 0123-02 — no
+   sequential renumbering, device hashes or extra filename components.
+   All three copies must pass SHA-256 before Lightroom gets its ready manifest.
+   In Lightroom use TPS: Auto import status / TPS: Select latest imported event.
+   Existing catalogue photos are not given the preset again. Restarting Lightroom
+   should not duplicate photos or reapply presets.
+
+5. Edit one or more imported sample photos, select only the approved ones, then
+   Library > Plug-in Extras > TPS: Export edited photographs to Memories.
+   Exports are MANUALLY initiated after editing. They are full-size sRGB JPEG copies,
+   with EXACTLY the same TPS filenames, in Finished Photos\<event name>.
+   Files stay hidden in staging until the complete selected event is ready.
+   Nothing overwrites the SD, safety cache or either network-backup copy.
+   An already exported finished event is refused in this first test; use a new event
+   time for another test. Controlled replacement/re-export is not in this candidate.
+
+6. TPS Memories: use its separate 0.8.8 isolated TEST on the computer with Memories
+   SERVER 0.8.5 already installed. The companion test files are supplied separately
+   in the combined download. They are NOT a standalone Memories installer.
+   Run Start-Test.cmd. In Published media settings set Photos to the Finished Photos
+   folder above and Videos to a separate empty disposable folder. Enable published
+   media, Automatically pick up Lightroom exports and the read-only confirmation.
+   Allow 60+ seconds for stable scans and watermarked previews. No Media Desk app
+   or Media Desk publishing step is needed in this new workflow.
+   Use guest test dates covering the event, identify your sample photo, check the
+   actual Lightroom edit is visible, and test guest crop/edit if wanted.
+   Memories reads finished media; never point it at Backup 1 or the safety cache.
+
+CHECK BEFORE EXPANDING
+- Original sample hashes unchanged; three verified backups exist.
+- Correct original filenames reach Lightroom and remain identical in finished output.
+- Preset applied once, then manual adjustments visible in Memories.
+- Excluded/unselected images do not appear in exported finished event.
+- No partial export appears in Memories; repeated export cannot overwrite it.
+- If a Lightroom handoff fails, the three verified backups stay intact. Resolve
+  the issue, then Admin > Retry waiting Lightroom handoffs. Details are stage-logged.
+
+After the local test, configure three DISPOSABLE network test destinations in this
+TEST app, choose a separate finished network photo root, and SAVE LIGHTROOM CONNECTION.
+Refresh the plug-in configuration explicitly. Test a second import PC with a different
+new event while the central editor stays open. The existing shared network limit (2)
+and per-event locks remain in the backup engine. Actual six-PC/NAS behaviour is not
+certified by these local tests. Do not roll this candidate out for live guest imports.
+
+Supported standard Memories event folders: ATV, SAND, DOL (L12/L34/L56), SUN, WHALE
+and PORT (private portrait naming rules). The plugin also imports GROUP/OTHER but
+Memories 0.8.8 does not recognise these two codes yet. Custom events need mapping.
+Stop / pause the TEST watcher before returning to the normal catalogue.
