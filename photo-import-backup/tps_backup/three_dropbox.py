@@ -19,6 +19,6 @@ class ThreeCopyDropboxClient(DropboxBackupClient):
             latest=json.loads((folder/'TPS-IMPORT-MANIFEST.json').read_text(encoding='utf-8'))
             if latest['job_id']!=manifest['job_id']:raise RuntimeError('Cloud job identity mismatch')
             latest['backups']['dropbox']=copy.deepcopy(manifest['backups']['dropbox'])
-            latest['status']='two_local_verified_cloud_'+latest['backups']['dropbox']['status']
+            latest['status']='verified_2_of_2_dropbox_'+latest['backups']['dropbox']['status']
             engine=ThreeCopyEngine(self.storage)
             p=self.storage.save_manifest(latest['job_id'],latest);self.storage.upsert_job(engine._job_row(latest,p,error));engine._write_manifest_copy(folder,latest)

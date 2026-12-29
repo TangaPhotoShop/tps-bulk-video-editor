@@ -1,10 +1,12 @@
 'use strict';
 // Only the isolated three-copy pilot can acquire write leases. Guest choices block replacement.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const key=p=>process.platform==='win32'?p.toLowerCase():p;
+const real=p=>fs.realpathSync.native(p);
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 class ThreeCopyGuard{
  constructor({index,state,token,enabled}){this.index=index;this.state=state;this.token=token;this.enabled=enabled;this.leases=new Map();index.isReplacing=(root,event)=>this.locked(root,event);}
- root(){if(!this.enabled||!this.index.enabled||this.index.settings.allowManual)throw Error('Connect the three-copy Memories test with approved-only photos first.');return fs.realpathSync(this.index.settings.photos);}
+ root(){if(!this.enabled||!this.index.enabled||this.index.settings.allowManual)throw Error('Connect the three-copy Memories test with approved-only photos first.');return real(this.index.settings.photos);}
  marker(root,event){return path.join(root,event,'.TPS-REPLACING.json');}
  locked(root,event){return this.leases.has(event)||fs.existsSync(this.marker(root,event));}
  busy(){if(this.leases.size)return true;try{const root=this.root();return fs.readdirSync(root,{withFileTypes:true}).some(x=>x.isDirectory()&&fs.existsSync(this.marker(root,x.name)))}catch{return false}}
@@ -13,7 +15,7 @@ class ThreeCopyGuard{
  async begin(body){
   const root=this.root(),event=body.event,names=body.names;
   if(typeof event!=='string'||!/^\d\d-[A-Z]{3}-\d{4}-[A-Z0-9-]+$/.test(event)||!Array.isArray(names)||names.length<1||names.length>9999||names.some(n=>typeof n!=='string'||path.basename(n)!==n||/[\\/:\x00-\x1f]/.test(n)||!/\.jpe?g$/i.test(n)))throw Error('Invalid replacement request');
-  const folder=path.join(root,event);if(fs.lstatSync(folder).isSymbolicLink()||fs.realpathSync(folder)!==folder)throw Error('Unsafe event folder');
+  const folder=path.join(root,event);if(fs.lstatSync(folder).isSymbolicLink()||key(real(folder))!==key(folder))throw Error('Unsafe event folder');
   if(this.locked(root,event))throw Error('An interrupted replacement needs recovery first.');
   if(!/^[a-f0-9]{64}$/.test(body.lease||''))throw Error('Invalid lease');
   const token=body.lease,lease={event,names,token};
@@ -21,7 +23,7 @@ class ThreeCopyGuard{
   this.leases.set(event,lease);
   try{
    await this.wait();
-   const ids=new Set([...this.index.catalog.values()].filter(r=>r.source_kind==='photo'&&path.resolve(r.root)===root&&r.meta.folder===event&&names.includes(r.meta.filename)).map(r=>String(r.id)));
+   const ids=new Set([...this.index.catalog.values()].filter(r=>r.source_kind==='photo'&&key(real(r.root))===key(root)&&r.meta.folder===event&&names.includes(r.meta.filename)).map(r=>String(r.id)));
    for(const stay of Object.values(this.state().stays||{}))if(!stay.archivedAt&&!stay.cancelledAt){
     if(Object.keys(stay.choices||{}).some(id=>ids.has(String(id))))throw Error('A guest collection already uses a selected photo. Finish/archive that collection before replacing it. No files were changed.');
    }

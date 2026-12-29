@@ -103,7 +103,7 @@ class ThreeCopyEngine(BackupEngine):
                     self._copy_verified_file(original/x['renamed'],working/x['renamed'],x['size'],x['sha256'])
                     self._emit(progress,stage='working',message='Verifying Working copy',current=i+1,total=len(plan))
                 self._verify_folder_count(working,len(plan));self._verify_manifest_files(working,m['selected_files']);m['working_files']=[dict(x) for x in m['selected_files']]
-            m['backups']['backup2']['status']='verified';m['status']='two_local_verified_cloud_'+m['backups']['dropbox']['status'];m.pop('error',None)
+            m['backups']['backup2']['status']='verified';m['status']='verified_2_of_2_dropbox_'+m['backups']['dropbox']['status'];m.pop('error',None)
             self._persist(m);save_ready(m);publication(m)
             self.eventlog.queue(job,self._event_payload(m));ok,_=self.eventlog.try_send_job(job);m['eventlog_status']='sample' if m['record_mode']=='sample' else 'sent' if ok else 'queued';self._persist(m)
             return m

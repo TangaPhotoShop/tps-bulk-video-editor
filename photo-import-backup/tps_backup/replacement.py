@@ -6,6 +6,15 @@ from .three_copy import load_event,save_ready,publication,ThreeCopyEngine,disjoi
 from .backup_engine import BackupError,sha256_file
 from .manual_updates import atomic_json
 
+def process_exited(pid):
+    if os.name=='nt':
+        from .manual_updates import wait_for_parent
+        try:wait_for_parent(pid,timeout=0);return True
+        except Exception:return False
+    try:os.kill(pid,0);return False
+    except ProcessLookupError:return True
+    except OSError:return False
+
 class MemoriesGuard:
     def __init__(self,storage,base='http://127.0.0.1:8878'):self.storage=storage;self.base=base
     def call(self,action,**body):
@@ -28,15 +37,13 @@ class Replacement:
     def cleanup_orphan_renders(self):
         raw=self.storage.get_setting('backup2_path','')
         if not raw or not Path(raw).is_dir():return 0
-        root=self.temp_root();references=[p.read_text(encoding='utf-8') for p in root.parent.glob('*/.TPS-TRANSACTION.json')];count=0
+        root=self.temp_root();references={Path(json.loads(p.read_text(encoding='utf-8'))['stage']).resolve() for p in root.parent.glob('*/.TPS-TRANSACTION.json')};count=0
         for stage in root.iterdir():
             try:
-                if stage.is_symlink()or not stage.is_dir()or any(str(stage) in text for text in references)or any((stage/'old').iterdir()):continue
+                if stage.is_symlink()or not stage.is_dir()or stage.resolve() in references or any((stage/'old').iterdir()):continue
                 owner=json.loads((stage/'owner.json').read_text())
                 if owner['machine']!=socket.gethostname()or owner['pid']==os.getpid():continue
-                try:os.kill(owner['pid'],0);continue
-                except ProcessLookupError:pass
-                except OSError:continue
+                if not process_exited(owner['pid']):continue
                 shutil.rmtree(self.stage(str(stage)));count+=1
             except Exception:continue
         return count
@@ -73,7 +80,7 @@ class Replacement:
         except Exception:
             try:
                 path=self.stage(allocated)
-                referenced=any(str(path) in p.read_text(encoding='utf-8') for p in self.temp_root().parent.glob('*/.TPS-TRANSACTION.json'))
+                referenced=any(path.resolve()==Path(json.loads(p.read_text(encoding='utf-8'))['stage']).resolve() for p in self.temp_root().parent.glob('*/.TPS-TRANSACTION.json'))
                 if not referenced and not any((path/'old').iterdir()):shutil.rmtree(path)
             except Exception:pass
             raise

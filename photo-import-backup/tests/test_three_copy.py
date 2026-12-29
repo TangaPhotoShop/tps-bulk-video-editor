@@ -114,3 +114,10 @@ class ThreeTests(unittest.TestCase):
         self.job();prep=self.prepare();other=Replacement(self.store,self.guard);stage=Path(other.allocate()['stage']);Image.new('RGB',(80,60),'white').save(stage/'new'/self.name)
         with self.assertRaises(BackupError):other.prepare(self.event,[self.name],str(stage))
         self.assertEqual(self.fresh()['transaction']['id'],prep['tx']);self.replacement.abort(self.event,prep['tx'])
+    def test_orphan_cleanup_preserves_journalled_stage_with_native_paths(self):
+        self.job();prep=self.prepare();stage=Path(prep['stage']);owner=json.loads((stage/'owner.json').read_text());owner['pid']=99887766;(stage/'owner.json').write_text(json.dumps(owner))
+        with patch('tps_backup.replacement.process_exited',return_value=True):self.assertEqual(self.replacement.cleanup_orphan_renders(),0)
+        self.assertTrue(stage.exists());self.replacement.abort(self.event,prep['tx'])
+        orphan=Path(self.replacement.allocate()['stage']);(orphan/'owner.json').write_text(json.dumps(owner));Image.new('RGB',(40,40),'red').save(orphan/'new'/'unused.JPG')
+        with patch('tps_backup.replacement.process_exited',return_value=True):self.assertEqual(self.replacement.cleanup_orphan_renders(),1)
+        self.assertFalse(orphan.exists())
