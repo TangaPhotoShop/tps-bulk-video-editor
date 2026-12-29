@@ -13,6 +13,7 @@ local function read(p)
   return s
 end
 function R.marker(folder)
+  if F.exists(P.child(folder,'.TPS-TRANSACTION.json')) then error('TPS replacement is pending recovery') end
   local event=P.leafName(folder)
   local code=M.eventCode(event)
   if not M.safeName(event) or not code then return nil end
@@ -25,7 +26,7 @@ function R.marker(folder)
     if line:sub(1,#prefix)~=prefix or v=='' or v:find('\t') then error('Malformed TPS '..label..' record') end
     return v
   end
-  if lines[1]~='TPS-IMPORT-LRC-1' or value(2,'EVENT')~=event then error('Wrong TPS ready manifest event/schema') end
+  if lines[1]~='TPS-THREE-LRC-1' or value(2,'EVENT')~=event then error('Wrong TPS ready manifest event/schema') end
   local job=value(3,'JOB');if not job:match('^TPSIMP%-%w[%w%-]*$') or #job>100 then error('Invalid TPS job identity') end
   local created=value(4,'CREATED');if not created:match('^%d%d%d%d%-%d%d%-%d%dT') then error('Invalid creation date') end
   local count=tonumber(value(5,'COUNT'))

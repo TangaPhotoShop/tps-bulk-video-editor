@@ -40,7 +40,7 @@ class PluginTests(unittest.TestCase):
             prefix='PLUGIN_DIR='+quote(plugin)+';package.path=PLUGIN_DIR.."/?.lua;"..package.path\n'
             prefix+='EVENT='+quote(manifest['folder_name'])+'\n'
             prefix+='NAMES={'+','.join(map(quote,names))+'}\n'
-            prefix+='READY_BODY='+quote(Path(manifest['lightroom']['marker']).read_text())+'\n'
+            prefix+='READY_BODY='+quote(Path(manifest['lightroom']['marker']).read_text().replace('TPS-IMPORT-LRC-1','TPS-THREE-LRC-1'))+'\n'
             syntax='\n'.join('assert(loadfile('+quote(f.as_posix())+'))' for f in Path(plugin).glob('*.lua'))
             execute_lua(prefix+syntax+'\n'+(Path(__file__).parent/'lua_harness.lua').read_text())
         finally:fixture.tearDown()

@@ -1,0 +1,6 @@
+Automated current-source checks: real SQLite index, real JPEG hash verification, guest
+reference guard, unchanged-photo identity preservation, crash lease recovery, empty approved
+publication hiding originals, authenticated isolated HTTP setup and replacement/reindex.
+Lightroom behavior is simulated in Lua tests. Actual Adobe reset/file refresh/appearance,
+existing Windows renderer runtime integration, live shop credentials and multi-PC rollout
+still require the first-computer field test. This is an isolated development build.

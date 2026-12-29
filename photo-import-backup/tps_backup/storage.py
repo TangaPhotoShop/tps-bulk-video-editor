@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterable
 
-APP_NAME = "TPSPhotoImportBackupLRCTest1"
+APP_NAME = "TPSPhotoImportThreeCopyTEST"
 
 
 def app_data_dir() -> Path:
@@ -27,10 +27,10 @@ MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
 DEFAULT_SETTINGS: dict[str, Any] = {
     "backup1_path": "",
     "backup2_path": "",
-    "safety_cache_path": str(Path.home() / "TPS LRC TEST 1" / "Safety Cache"),
+    "safety_cache_path": "",
     "safety_cache_retention_days": 7,
     "network_concurrency_limit": 2,
-    "emergency_path": str(Path.home() / "TPS LRC TEST 1" / "Emergency"),
+    "emergency_path": "",
     "eventlog_url": "https://tps-event-log-import-api-production.up.railway.app/api/photo-import",
     "eventlog_api_key": "",
     "eventlog_enabled": False,

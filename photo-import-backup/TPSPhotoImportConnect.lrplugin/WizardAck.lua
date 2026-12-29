@@ -3,7 +3,7 @@ local F=import 'LrFileUtils'
 local M={}
 function M.root()
  local base=os.getenv('LOCALAPPDATA');if not base then return nil end
- local root=P.child(base,'TPSPhotoImportBackupLRCTest1')
+ local root=P.child(base,'TPSPhotoImportThreeCopyTEST')
  if F.exists(P.child(root,'wizard-originals.txt'))~='file' then return nil end
  return root
 end

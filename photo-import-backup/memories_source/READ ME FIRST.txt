@@ -1,0 +1,12 @@
+TPS MEMORIES — THREE COPY TEST 5 COMPONENT
+Bundled with TPS Photo Import & Backup 1.4.1-lrc-test.5.
+Start through TPS Setup > Open Memories THREE COPY test.
+Uses the existing trusted Memories SERVER 0.8.5 Node/preview tools, with integrity checks.
+New separate data folder: %LOCALAPPDATA%\TPS Memories Three Copy TEST\test-data
+Loopback-only http://127.0.0.1:8878. No live database or installation is changed.
+Connect from TPS Setup using the NEW test administrator PIN created at startup.
+Only approved files in copy 2 are visible. Manual intake is disabled for this connection.
+The authenticated replacement guard hides the affected event during replacement, blocks
+new guest mutations until reindex, and refuses to replace files already used by an active
+guest collection. Finish/archive that collection before replacement; no revision archive.
+See START_HERE.txt in the main test package for the sample test and recovery steps.

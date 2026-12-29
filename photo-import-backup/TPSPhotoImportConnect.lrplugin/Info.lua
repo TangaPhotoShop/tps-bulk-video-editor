@@ -1,9 +1,9 @@
 return {
   LrSdkVersion = 13.0,
   LrSdkMinimumVersion = 6.0,
-  LrToolkitIdentifier = 'com.tangaloomaphotoshop.photoimport.lrc.test1',
-  LrPluginName = 'TPS Photo Import Connect TEST',
-  VERSION = { major=1, minor=4, revision=1, build=3 },
+  LrToolkitIdentifier = 'com.tangaloomaphotoshop.photoimport.threecopy.test5',
+  LrPluginName = 'TPS THREE COPY TEST 5',
+  VERSION = { major=1, minor=4, revision=1, build=5 },
   LrForceInitPlugin = true,
   LrInitPlugin = 'AutoStart.lua',
   LrEnablePlugin = 'AutoStart.lua',
@@ -19,6 +19,9 @@ return {
     { title='TPS: Auto import status', file='AutoStatus.lua' },
     { title='TPS: Select latest imported event', file='AutoLatest.lua' },
     { title='TPS: Import event', file='Import.lua' },
-    { title='TPS: Export edited photographs to Memories', file='Export.lua' },
+    { title='TPS: Photo tools (Export / Start again)', file='Tools.lua' },
+    { title='TPS: Export & replace working photos', file='Export.lua' },
+    { title='TPS: Start again from original', file='Restore.lua' },
+    { title='TPS: Recover interrupted replacement', file='Recover.lua' },
   },
 }

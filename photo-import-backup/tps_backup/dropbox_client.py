@@ -242,12 +242,17 @@ class DropboxBackupClient:
             local_path = source_folder / item["renamed"]
             if not local_path.exists() or local_path.stat().st_size != item["size"]:
                 raise DropboxBackupError(f"Verified local source missing or wrong size: {item['renamed']}")
+            from .backup_engine import sha256_file
+            if sha256_file(local_path) != item["sha256"]:
+                raise DropboxBackupError("Original SHA-256 mismatch; cloud upload stopped: " + item["renamed"])
             dbx_hash = dropbox_content_hash(local_path)
             remote_path = f"{remote_folder}/{item['renamed']}"
             meta = self._remote_metadata(dbx, remote_path)
             if isinstance(meta, FileMetadata) and meta.size == item["size"] and meta.content_hash == dbx_hash:
                 uploaded.add(item["renamed"])
             else:
+                if meta is not None:
+                    raise DropboxBackupError('A different original already exists in Dropbox; no cloud file was overwritten: '+item['renamed'])
                 # JPEGs are comfortably below the simple-upload API limit in normal TPS use.
                 # auto_content_hash=True means Dropbox also validates the content hash in transit.
                 with local_path.open("rb") as f:
@@ -255,10 +260,10 @@ class DropboxBackupClient:
                 meta = dbx.files_upload(
                     payload,
                     remote_path,
-                    mode=WriteMode.overwrite,
+                    mode=WriteMode.add,
                     autorename=False,
                     mute=True,
-                    strict_conflict=False,
+                    strict_conflict=True,
                 )
                 if not isinstance(meta, FileMetadata) or meta.size != item["size"] or meta.content_hash != dbx_hash:
                     raise DropboxBackupError(f"Dropbox verification failed: {item['renamed']}")

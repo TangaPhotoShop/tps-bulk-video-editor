@@ -43,7 +43,7 @@ end
 function A.configure(root,catalogPath,includeExisting)
   if A.busy then error('Wait for the current event to finish or pause first.') end
   if not modern() then error('Automatic preset-on-import needs Lightroom Classic 12.5 or newer. Manual import remains available.') end
-  if not root or not P.isAbsolute(root) or F.exists(root)~='directory' or M.eventCode(P.leafName(root)) or M.inboxAllowed(root) then error('Choose the parent ORIGINAL PHOTO IMPORT folder, not an event, Lightroom inbox, or SD card.') end
+  if not root or not P.isAbsolute(root) or F.exists(root)~='directory' or M.eventCode(P.leafName(root)) or M.inboxAllowed(root) then error('Choose the parent WORKING PHOTO IMPORT folder, not an event, Lightroom inbox, or SD card.') end
   if not catalogPath or catalogPath=='' then error('Open the intended Lightroom catalogue first.') end
   A.busy=true
   local ok,list=Tasks.pcall(A.scan,root)
@@ -75,7 +75,7 @@ function A.preset(code)
 end
 function A.importEvent(catalog,item,preset)
   local files=R.files(item)
-  if not prefs.autoRoot or R.key(P.parent(item.folder))~=R.key(prefs.autoRoot) then error('Event is outside configured TPS Backup 1') end
+  if not prefs.autoRoot or R.key(P.parent(item.folder))~=R.key(prefs.autoRoot) then error('Event is outside configured TPS Working copy 2') end
   local added,existing=0,0
   -- Short transactions keep photo selection and user editing undisturbed. A preset UUID is passed
   -- atomically on addPhoto (Lightroom Classic 12.5+), and is NEVER applied to an existing photo.
