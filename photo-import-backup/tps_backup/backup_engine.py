@@ -890,6 +890,7 @@ class BackupEngine:
         created = datetime.now().isoformat()
         manifest: dict[str, Any] = {
             "schema": 1,
+            "record_mode": "real" if self.storage.get_setting("eventlog_record_mode", "sample") == "real" and not is_sample_source(spec.source_path) else "sample",
             "job_id": job_id,
             "created_at": created,
             "source_path": spec.source_path,
@@ -941,7 +942,7 @@ class BackupEngine:
             self.storage.upsert_job(self._job_row(manifest, manifest_path))
             self.eventlog.queue(job_id, self._event_payload(manifest))
             sent, _ = self.eventlog.try_send_job(job_id)
-            manifest["eventlog_status"] = "sent" if sent else "queued"
+            manifest["eventlog_status"] = "sample" if manifest.get("record_mode") != "real" else ("sent" if sent else "queued")
             self.storage.save_manifest(job_id, manifest)
             self.storage.upsert_job(self._job_row(manifest, manifest_path))
             self._emit(progress, stage="emergency_complete", message="Emergency backup verified. Two normal local backups are still required.", current=len(selected), total=len(selected), bytes_done=total_bytes, bytes_total=total_bytes, rate_bps=0)
@@ -1195,6 +1196,8 @@ class BackupEngine:
         e = manifest["event"]
         return {
             "record_mode": manifest.get("record_mode", "sample"),
+            "machine_id": manifest.get("machine_id", self.machine_id),
+            "safety_cache_status": manifest.get("backups", {}).get("local_cache", {}).get("status", "pending"),
             "import_id": manifest["job_id"],
             "date": e["date"],
             "photographer": e["photographer"],

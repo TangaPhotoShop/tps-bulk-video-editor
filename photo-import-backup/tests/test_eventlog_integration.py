@@ -52,3 +52,17 @@ class EventLogIntegrationTests(test_lrc_bridge.unittest.TestCase):
         self.store.set_setting('eventlog_api_key','disposable-test-key')
         before=self.store.db_path.read_bytes();endpoint,key=read_existing_connection(self.store.db_path)
         self.assertEqual(key,'disposable-test-key');self.assertTrue(endpoint.startswith('https://'));self.assertEqual(before,self.store.db_path.read_bytes())
+
+    def test_emergency_real_counts_are_queued_without_lightroom_handoff(self):
+        self.real_mode();sent=[]
+        with patch('urllib.request.urlopen',side_effect=lambda req,**k:(sent.append(json.loads(req.data)) or self.response())):
+            m=self.engine.run_emergency(self.spec)
+        self.assertEqual(sent[0]['number_of_photos'],3);self.assertEqual(sent[0]['number_of_bikes'],3)
+        self.assertEqual(m['record_mode'],'real');self.assertNotIn('lightroom',m)
+    def test_cloud_update_reuses_import_id_and_preserves_counts(self):
+        self.real_mode();sent=[]
+        with patch('urllib.request.urlopen',side_effect=lambda req,**k:(sent.append(json.loads(req.data)) or self.response())):
+            m=self.run_job();m['backups']['dropbox']['status']='verified'
+            self.store.save_manifest(m['job_id'],m);self.engine.queue_eventlog_status(m['job_id']);self.engine.eventlog.sync_all()
+        self.assertEqual(len(sent),2);self.assertEqual(sent[0]['import_id'],sent[1]['import_id'])
+        self.assertEqual(sent[1]['dropbox_status'],'verified');self.assertEqual(sent[1]['number_of_photos'],3)

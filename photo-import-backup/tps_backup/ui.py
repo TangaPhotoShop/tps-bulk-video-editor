@@ -1802,6 +1802,7 @@ class TPSApp(SuiteUI, tk.Tk):
             windows_keep_awake(True)
             try:
                 self.engine.complete_emergency_to_network(job_id, cb)
+                self.engine.queue_eventlog_status(job_id)
                 self.msg_queue.put(("history_done", "Emergency backup completed to both normal backup locations. Dropbox can now upload in the background."))
             except Exception as exc:
                 self.msg_queue.put(("history_error", str(exc)))
