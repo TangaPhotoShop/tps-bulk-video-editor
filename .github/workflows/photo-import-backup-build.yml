@@ -240,12 +240,52 @@ jobs:
         shell: pwsh
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss'
 
+      - name: Package complete source and handover assets
+        shell: pwsh
+        run: |
+          $handover = "handover-source"
+          Remove-Item $handover -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $handover -Force | Out-Null
+          Copy-Item main.py, requirements.txt, installer.iss, safety_smoke_test.py -Destination $handover
+          Copy-Item tps_backup -Destination $handover -Recurse
+          Copy-Item assets -Destination $handover -Recurse
+          New-Item -ItemType Directory -Path "$handover/.github/workflows" -Force | Out-Null
+          Copy-Item ../.github/workflows/photo-import-backup-build.yml -Destination "$handover/.github/workflows/"
+          @'
+          TPS PHOTO IMPORT & BACKUP — SOURCE HANDOVER
+          Version: 1.4.0
+          Repository: TangaPhotoShop/tps-bulk-video-editor
+          Branch: photo-import-backup-build-20261008
+          Source commit: 2795c9919b65596185bcc13ab824609102fd7606
+
+          Contents:
+          - main.py: application entry point and self-test
+          - tps_backup/: application package (UI, backup engine, storage, Dropbox, Event Log, shared reference sync)
+          - assets/: original and generated icon/image assets
+          - installer.iss: Inno Setup installer definition
+          - requirements.txt: Python build/runtime dependencies
+          - safety_smoke_test.py: three-copy deletion safety regression test
+          - .github/workflows/: Windows build pipeline
+
+          Build:
+          1. Use Python 3.12 on Windows.
+          2. Install requirements.txt.
+          3. Run safety_smoke_test.py.
+          4. Run the GitHub Actions workflow to generate the sharp multi-size TPS icon, compile the one-file EXE with PyInstaller, run the compiled self-test, and build the installer with Inno Setup 6.
+
+          IMPORTANT VERSION MATCH:
+          The uploaded UI screenshot is labelled v1.4.0-dev.5 DEVELOPMENT.
+          This source bundle is the checked-in v1.4.0 build at the commit above. The screenshot is included separately as a UI reference, but it is not proof that every dev.5 layout adjustment is present in this source. In particular, the checked-in Dolphin selection uses the Event Time field that switches to L12/L34/L56; the screenshot shows a separate Dolphin Feed lanes field.
+          '@ | Set-Content -Encoding UTF8 "$handover/README-HANDOVER.txt"
+          Compress-Archive -Path "$handover/*" -DestinationPath "TPS-Photo-Import-Backup-Source-v1.4.0.zip" -Force
+
       - uses: actions/upload-artifact@v4
         with:
           name: TPS-Photo-Import-Backup-Windows-v1.4.0
           path: |
             photo-import-backup/dist/TPS Photo Import & Backup.exe
             photo-import-backup/dist/TPS.Photo.Import.Backup.Setup.v1.4.0.exe
+            photo-import-backup/TPS-Photo-Import-Backup-Source-v1.4.0.zip
           if-no-files-found: error
 
 # v1.4.0 multi-computer safety cache + throttled network + three-copy deletion gate
