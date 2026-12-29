@@ -53,8 +53,9 @@ class FolderTests(unittest.TestCase):
     def index_rows(self):
         # Read-only inspection of the real Memories SQLite index.
         import sqlite3
-        with sqlite3.connect((self.base/'memories-data/published-index-v071.sqlite').as_uri()+'?mode=ro',uri=True)as db:
-            return db.execute('SELECT id,payload FROM media WHERE present=1 AND source_kind="photo"').fetchall()
+        db=sqlite3.connect((self.base/'memories-data/published-index-v071.sqlite').as_uri()+'?mode=ro',uri=True)
+        try:return db.execute('SELECT id,payload FROM media WHERE present=1 AND source_kind="photo"').fetchall()
+        finally:db.close()
     def wait_index(self):
         for _ in range(60):
             if len(self.index_rows())==3:return
