@@ -25,6 +25,7 @@ class UpdateControls:
         row=tk.Frame(card,bg='#FFFFFF');row.grid(row=3,column=0,columnspan=3,sticky='ew',padx=16,pady=8)
         self.update_check_button=ttk.Button(row,text='Check for updates',style='Secondary.TButton',command=lambda:self.check_for_updates(True));self.update_check_button.pack(side='left')
         self.update_install_button=ttk.Button(row,text='Install update',style='Primary.TButton',state='disabled',command=self.install_found_update);self.update_install_button.pack(side='left',padx=8)
+        self.update_publish_button=ttk.Button(row,text='Publish update',style='Secondary.TButton',command=self.prepare_publish_update);self.update_publish_button.pack(side='left',padx=(0,8))
         ttk.Button(row,text='Open development chat',style='Secondary.TButton',command=lambda:webbrowser.open(DEVELOPMENT_CHAT)).pack(side='right')
         ttk.Button(row,text='Copy chat link',style='Secondary.TButton',command=self.copy_development_chat).pack(side='right',padx=8)
         tk.Label(card,text='After the manager publishes a release in this shared folder, each PC will be notified. Nothing installs automatically.',bg='#FFFFFF',fg='#637A80',wraplength=900,justify='left').grid(row=4,column=0,columnspan=3,sticky='w',padx=16,pady=(0,12))
@@ -67,13 +68,48 @@ class UpdateControls:
                         self.update_nav_notice.configure(text='')
                     self.update_status.set(text)
                     if manual:messagebox.showinfo('TPS software updates',text,parent=self)
+                elif kind=='publish_ready':
+                    self.update_busy=True
+                    if messagebox.askyesno('Publish this update?', f"Publish v{value['version']} to:\n{self.updates_folder.get()}\n\nOther computers will be notified. They still choose when to install.", parent=self):
+                        self.publish_prepared_update(value)
+                    else:
+                        self.update_busy=False
+                        self.update_status.set('Publication cancelled. The shared notice is unchanged.')
+                elif kind=='published':
+                    self.publishing_busy=False
+                    self.update_status.set(value)
+                    if manual:messagebox.showinfo('Update published',value,parent=self)
                 elif kind=='staged':self.finish_update_install(value)
                 else:
+                    self.publishing_busy=False
                     self.update_notice=None;self.update_install_button.state(['disabled'])
                     self.update_status.set('Update check/install unavailable: '+value)
                     if manual:messagebox.showwarning('TPS software updates',value,parent=self)
         except queue.Empty:pass
         if not self.closing:self.after(200,self.poll_updates)
+    def prepare_publish_update(self):
+        if self.update_busy or self.update_applying:return
+        if not getattr(sys,'frozen',False):
+            return messagebox.showinfo('Windows application','Publish from the installed Windows application.',parent=self)
+        self.update_busy=True;self.update_check_button.state(['disabled'])
+        self.update_status.set('Verifying this PC’s current release package…')
+        def work():
+            from .publishing import current_release
+            try:self.update_queue.put(('publish_ready',current_release(sys.executable,self.storage.db_path.parent),True))
+            except Exception as exc:self.update_queue.put(('error',str(exc),True))
+        threading.Thread(target=work,daemon=True,name='TPSPublishPrepare').start()
+    def publish_prepared_update(self,notice):
+        target=self.updates_folder.get().strip()
+        self.storage.set_setting('updates_folder',target)
+        protected=[self.storage.get_setting(k,'')for k in ('backup1_path','backup2_path','memories_videos_path','safety_cache_path','emergency_path')]
+        self.update_busy=True;self.update_check_button.state(['disabled'])
+        self.publishing_busy=True
+        self.update_status.set('Publishing and verifying the ZIP, then the update notice…')
+        def work():
+            from .publishing import publish_release
+            try:self.update_queue.put(('published',publish_release(notice,target,protected),True))
+            except Exception as exc:self.update_queue.put(('error',str(exc),True))
+        threading.Thread(target=work,daemon=True,name='TPSPublishUpdate').start()
     def update_is_blocked(self):
         return self.backup_in_progress or self.reference_sync_busy or getattr(self, "cleanup_busy", False) or bool(self.dropbox_thread and self.dropbox_thread.is_alive())
     def install_found_update(self):

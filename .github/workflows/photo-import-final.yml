@@ -81,6 +81,9 @@ jobs:
           $feed = Get-Content (Join-Path $install 'Update_Publishing/TPS.Photo.Import.latest.json') -Raw | ConvertFrom-Json
           $release = Join-Path $install ('Update_Publishing/' + $feed.file)
           if ((Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant() -ne $feed.sha256) { throw 'Installed update package mismatch' }
+          $pub = Start-Process -FilePath $installed -ArgumentList '--publishing-self-test' -PassThru -Wait
+          if ($pub.ExitCode -ne 0) { throw 'Installed EXE publishing self-test failed' }
+          if ((Get-Content tps_publishing_self_test.txt -Raw) -notlike 'OK actual installed EXE*') { throw 'Publishing proof missing' }
           'OK all-in-one installer; app/update hashes match; source included; existing photo/settings files preserved' | Set-Content tps_installer_self_test.txt
       - name: Prepare release artifact
         run: |

@@ -12,6 +12,7 @@ def _linked(path):
 
 def expired_plan(storage, manifest, now=None):
     now = now or datetime.now()
+    if manifest.get("job_id") in storage.get_setting("kept_jobs", []): return []
     if manifest.get('backups', {}).get('dropbox', {}).get('status') != 'verified':
         return []
     if manifest.get('backups', {}).get('local_cache', {}).get('status') == 'verified':

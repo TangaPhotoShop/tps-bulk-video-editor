@@ -27,6 +27,13 @@ Your configured Memories photo source must match the finished working destinatio
 Some older originals-named folders are blocked by Memories; choose a dedicated
 finished destination in both apps. This installer does not change Memories settings.
 
+DAILY STATUS AND KEEP EVENT
+The header shows imports saved today on THIS PC and all local jobs waiting for
+Dropbox or Event Log. This is not a combined report from every shop computer.
+In Backup History, select a job and tick Keep this event. It protects its originals
+and working media from expiry, while the temporary cache can still clear safely.
+Unticking asks before allowing the current Admin retention policy to apply again.
+
 AUTOMATIC CLEANUP
 Admin has editable retention days. Zero means keep indefinitely.
 Local safety cache defaults to 7 days and requires verified saved copies + Dropbox.
@@ -103,6 +110,14 @@ Imports and Dropbox uploads must finish before installation. TPS closes and reop
 Photos, import records and saved settings are not removed by the updater.
 
 FOR THE MANAGER PUBLISHING AN UPDATE
+Use Admin > Publish update. It verifies this installed release and copies its ZIP
+and notice to the shared update folder automatically, in the safe order.
+It can also use the retained verified ZIP after an Admin-installed app update.
+It refuses changed, older or mismatched packages. Other PCs then use Check for
+updates > Install update. Publishing does not auto-install on any workstation.
+The first manager PC still needs the new installer or a matching retained release.
+
+Manual fallback:
 The installed Update_Publishing folder contains:
   TPS.Photo.Import.latest.json
   TPS.Photo.Import.Update.1.4.8.zip

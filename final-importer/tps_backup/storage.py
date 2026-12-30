@@ -34,6 +34,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "safety_cache_retention_days": 7,
     "originals_retention_days": 0,
     "working_retention_days": 0,
+    "kept_jobs": [],
     "network_concurrency_limit": 2,
     "emergency_path": str(Path.home() / "TPS Emergency Photo Backup"),
     "eventlog_url": "https://tps-event-log-import-api-production.up.railway.app/api/photo-import",

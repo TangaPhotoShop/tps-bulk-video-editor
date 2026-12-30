@@ -46,6 +46,10 @@ def packaged_self_test() -> int:
 
 
 if __name__ == "__main__":
+    if "--publishing-self-test" in sys.argv:
+        from tps_backup.publishing import compiled_publishing_self_test
+        compiled_publishing_self_test(sys.executable)
+        raise SystemExit(0)
     if "--installer-close-fixture" in sys.argv:
         from tps_backup.installer_close import run_fixture
         run_fixture(sys.argv[sys.argv.index("--installer-close-fixture") + 1])
@@ -130,6 +134,12 @@ if __name__ == "__main__":
         assert str(app.video_thumbnail_image) == video_icon
         assert app.photo_summary.cget("text") == "Total: 0  |  Selected: 0  |  Excluded: 0"
         assert app.photo_summary_details.cget("text") == "No card selected"
+        assert app.update_publish_button.cget("text") == "Publish update"
+        assert app.keep_event_button.instate(["disabled"])
+        from datetime import date
+        app.update_daily_summary([{"created_at":date.today().isoformat(), "primary_status":"verified", "backup2_status":"verified", "backup3_status":"pending", "eventlog_status":"queued"}])
+        assert "1 saved" in app.daily_summary_label.cget("text")
+        assert "1 Dropbox / 1 Event Log" in app.daily_summary_label.cget("text")
         assert app.admin_retention_vars["originals_retention_days"].get() == 0
         assert app.admin_retention_vars["working_retention_days"].get() == 0
         assert app.saved_folder_buttons["backup1"].instate(["disabled"])
@@ -161,7 +171,7 @@ if __name__ == "__main__":
         app.closing=True;app.destroy()
         if app.installer_close_window:
             app.installer_close_window.close()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; safe SD-removal popup; saved-folder buttons; retention controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; update publishing; daily status; keep-event control; safe SD-removal popup; saved-folder buttons; retention controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:

@@ -225,6 +225,8 @@ class TPSApp(UpdateControls, tk.Tk):
         self.last_completed_manifest = None
         self.sd_removal_ready_job = None
         self.cleanup_busy = False
+        self.keep_busy = False
+        self.publishing_busy = False
         self.cleanup_after = None
         self.known_sd_cards: set[str] = set()
         self.history_sort_column = "date"
@@ -259,6 +261,7 @@ class TPSApp(UpdateControls, tk.Tk):
                 pass
         if "--installer-close-fixture" in sys.argv:
             return  # CI fixture never starts network checks, uploads or cleanup.
+        self.after(60000, self.refresh_daily_status)
         self.after(300, self.poll_queue)
         self.after(700, lambda: self.monitor_sd_cards(initial=True))
         self.after(1000, self.auto_check_connections_on_load)
@@ -423,7 +426,10 @@ class TPSApp(UpdateControls, tk.Tk):
         head = tk.Frame(page, bg=BG)
         head.grid(row=0, column=0, sticky="ew", padx=34, pady=(25, 14))
         ttk.Label(head, text="Import Event", style="Title.TLabel").pack(anchor="w")
-        tk.Label(head, text=f"Version {APP_VERSION}", bg=BG, fg="#7D9299", font=("Segoe UI Semibold", 8)).pack(anchor="w", pady=(1, 0))
+        version_row = tk.Frame(head, bg=BG); version_row.pack(fill="x", pady=(1,0))
+        tk.Label(version_row, text=f"Version {APP_VERSION}", bg=BG, fg="#7D9299", font=("Segoe UI Semibold", 8)).pack(side="left")
+        self.daily_summary_label = tk.Label(version_row, text="This PC: checking saved jobs…", bg=BG, fg=MUTED, font=("Segoe UI", 8))
+        self.daily_summary_label.pack(side="right")
         ttk.Label(head, text="Select the event, verify a local safety copy, then create two exact network backups. Dropbox continues in the background.", style="Subtitle.TLabel").pack(anchor="w", pady=(3, 0))
 
         self.status_banner = tk.Frame(page, bg="#E7EEE9", highlightbackground="#C5D7CE", highlightthickness=1)
@@ -1267,7 +1273,11 @@ class TPSApp(UpdateControls, tk.Tk):
                     self.set_banner(payload, GREEN)
                     self.refresh_history()
                     self.start_pending_dropbox_sync()
+                elif kind in ("keep_event_done", "keep_event_error"):
+                    self.keep_busy = False; self.refresh_keep_event()
+                    if kind == "keep_event_error": messagebox.showwarning("Event protection kept", payload, parent=self)
                 elif kind == "cleanup_done":
+                    self.refresh_keep_event()
                     if hasattr(self, "retention_status"): self.retention_status.configure(text=payload)
                 elif kind == "retention_preview":
                     messagebox.showinfo("Cleanup preview — nothing deleted", payload + "\n\nDropbox originals are freshly checked before any automatic saved-folder deletion.", parent=self)
@@ -1662,6 +1672,11 @@ class TPSApp(UpdateControls, tk.Tk):
         for key, label in (("backup1", "Lightroom source (selected job)"), ("backup2", "Working / Memories"), ("videos", "Open videos")):
             ttk.Button(links, text=label, style="FolderLink.TButton", command=lambda k=key: self.open_selected_saved_folder(k)).pack(side="left", padx=(0,6))
 
+        self.keep_event_var = tk.BooleanVar(value=False)
+        self.keep_event_button = ttk.Checkbutton(links, text="Keep this event", variable=self.keep_event_var, command=self.toggle_keep_event)
+        self.keep_event_button.pack(side="right")
+        self.keep_event_button.state(["disabled"])
+        self.history_tree.bind("<<TreeviewSelect>>", lambda e: self.refresh_keep_event())
         self.refresh_history()
 
     def _history_status_matches(self, row: dict, selected: str) -> bool:
@@ -1718,11 +1733,22 @@ class TPSApp(UpdateControls, tk.Tk):
             return int(row.get("sd_deleted") or 0)
         return str(row.get("created_at", ""))
 
+    def refresh_daily_status(self):
+        if self.closing: return
+        self.update_daily_summary(self.storage.list_jobs(limit=2000))
+        self.after(60000, self.refresh_daily_status)
+
+    def update_daily_summary(self, rows):
+        from .status_summary import daily_status
+        totals = daily_status(rows)
+        self.daily_summary_label.configure(text=f"This PC today: {totals['saved_today']} saved  •  All waiting: {totals['dropbox_waiting']} Dropbox / {totals['eventlog_waiting']} Event Log")
+
     def refresh_history(self):
         if not hasattr(self, "history_tree"):
             return
 
         rows = self.storage.list_jobs()
+        self.update_daily_summary(rows)
 
         event_names = sorted({str(r.get("event_name", "")) for r in rows if r.get("event_name")})
         photographer_names = sorted({str(r.get("photographer", "")) for r in rows if r.get("photographer")})
@@ -1783,6 +1809,7 @@ class TPSApp(UpdateControls, tk.Tk):
 
         keep = [job for job in selected_ids if self.history_tree.exists(job)]
         if keep: self.history_tree.selection_set(keep)
+        self.refresh_keep_event()
         if hasattr(self, "history_result_label"):
             self.history_result_label.configure(text=f"{len(filtered)} of {len(rows)} records")
 
@@ -1792,6 +1819,31 @@ class TPSApp(UpdateControls, tk.Tk):
                 if col == self.history_sort_column:
                     arrow = " ▼" if self.history_sort_reverse else " ▲"
                 self.history_tree.heading(col, text=label + arrow, command=lambda c=col: self.sort_history_by(c))
+
+    def refresh_keep_event(self):
+        if not hasattr(self, "keep_event_button"): return
+        selected = self.history_tree.selection()
+        self.keep_event_button.state(["!disabled"] if selected and not self.keep_busy and not self.cleanup_busy else ["disabled"])
+        self.keep_event_var.set(bool(selected and selected[0] in self.storage.get_setting("kept_jobs", [])))
+
+    def toggle_keep_event(self):
+        selected = self.history_tree.selection()
+        if not selected or self.keep_busy or self.cleanup_busy:
+            self.refresh_keep_event(); return
+        keep = bool(self.keep_event_var.get())
+        if not keep and not messagebox.askyesno("Allow event expiry again?", "Allow automatic cleanup for this event again? The Admin retention periods will apply.", parent=self, default="no"):
+            self.keep_event_var.set(True); return
+        manifest = self.storage.load_manifest(selected[0])
+        if not manifest: return
+        self.keep_busy = True; self.keep_event_button.state(["disabled"])
+        def worker():
+            from .event_keep import set_event_keep
+            try:
+                set_event_keep(self.storage, manifest, keep)
+                self.msg_queue.put(("keep_event_done", "Event kept from expiry." if keep else "Event follows Admin retention again."))
+            except Exception as exc:
+                self.msg_queue.put(("keep_event_error", str(exc)))
+        threading.Thread(target=worker, daemon=True, name="TPSKeepEvent").start()
 
     def open_selected_saved_folder(self, key):
         selected = self.history_tree.selection()
@@ -1853,8 +1905,9 @@ class TPSApp(UpdateControls, tk.Tk):
             try: self.after_cancel(self.cleanup_after)
             except Exception: pass
         self.cleanup_after = self.after(3600000, self.start_safety_cache_cleanup)
-        if self.cleanup_busy or self.backup_in_progress or (self.dropbox_thread and self.dropbox_thread.is_alive()): return
+        if self.cleanup_busy or self.keep_busy or self.backup_in_progress or (self.dropbox_thread and self.dropbox_thread.is_alive()): return
         self.cleanup_busy = True
+        self.refresh_keep_event()
         def worker():
             try:
                 from .retention import cleanup_saved_copies
@@ -2455,6 +2508,9 @@ class TPSApp(UpdateControls, tk.Tk):
         self.dropbox_thread.start()
 
     def on_close(self):
+        if self.publishing_busy or self.cleanup_busy or self.keep_busy:
+            messagebox.showinfo("Background work running", "Wait for update publishing, cleanup or event protection to finish before closing TPS.", parent=self)
+            return
         # Never allow the application to close while the safety cache/network copies or final SD verification are running.
         if self.backup_in_progress:
             messagebox.showwarning(

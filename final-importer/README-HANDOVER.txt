@@ -3,6 +3,19 @@ Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
 
+Additional v1.4.8 features: Publish update verifies the actual installed EXE against
+the installer-supplied publication ZIP or a retained Admin-update ZIP. It validates
+source and copied hashes, serializes publishers, prevents downgrade/reusing changed
+version bytes, writes the ZIP first and atomically replaces the notice last.
+A compiled installed-EXE CI test exercises this against a disposable shared folder.
+Publication never installs automatically. Existing manual staging remains supported.
+
+A per-PC status header distinguishes imports saved today from all waiting local
+Dropbox/Event Log jobs. Keep this event in History records a separate durable kept
+job list (safe from cloud-manifest rewrites) and owned TPS-KEEP markers for shared
+folders. Manual/other-job markers are never removed. Kept originals and working
+media are excluded from expiry; temporary cache retention remains independent.
+
 v1.4.8 adds a final-verification-gated safe-removal dialog, saved-folder links on
 Import and History, clearer Lightroom source / working destination roles, and
 opt-in saved-media retention. No configured roots or existing files are migrated.
@@ -19,7 +32,7 @@ Dropbox files are not expired. Admin explicitly confirms destructive policy chan
 The optional policy does not inspect Memories order databases; leave working
 expiry off wherever older exports are still required for orders or editing.
 
-52 local tests cover eligibility, safe defaults, card removal during cloud upload,
+61 local tests cover eligibility, safe defaults, card removal during cloud upload,
 verified-source fallback, cloud deletion/failure, keep markers, root changes and
 recent edits. Windows compiled UI additionally checks completion-dialog wording,
 ready/blocked states, folder buttons and retention controls. Existing actual
