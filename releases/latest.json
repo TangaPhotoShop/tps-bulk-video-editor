@@ -1,0 +1,10 @@
+{
+  "schema": "TPS-PHOTO-IMPORT-UPDATE-1",
+  "channel": "stable",
+  "version": "1.4.10",
+  "build": 10410,
+  "file": "TPS.Photo.Import.Update.1.4.10.zip",
+  "bytes": 24497852,
+  "sha256": "75f15680313606491f3dff227d50897062e35479c525be490f66fd58be775146",
+  "notes": "Show Lightroom folder highlights the new event folder in its parent folder, without opening its files. Available only after the completed import passes final copy verification. Clears when another import starts; also available for verified jobs in Backup History. Dropbox can continue in the background. Existing paths, filenames, backups, Event Log and video handling retained. No Lightroom plugin."
+}
