@@ -428,15 +428,34 @@ class BackupEngine:
                     raise BackupError("Recorded Memories video folder overlaps a protected location")
 
     def _check_video_choice_collision(self, second, selected, folder_name):
-        # Reimporting the same clip with the opposite choice must not silently
-        # publish a private clip or retain a fourth permanent media copy.
+        # Check both the current alternate and the recorded prior destination.
+        # This is repeated under the shared original-folder lock before writing.
         raw = str(self.storage.get_setting("memories_videos_path", "") or "").strip()
-        if not raw:
-            return
-        alternate = second.primary if second.videos else Path(raw) / folder_name
+        alternate = second.primary if second.videos else (Path(raw) / folder_name if raw else None)
+        prior = None
+        original_root = str(self.storage.get_setting("backup1_path", "") or "").strip()
+        marker = Path(original_root) / folder_name / "TPS-IMPORT-MANIFEST.json" if original_root else None
+        if marker and marker.exists():
+            try:
+                prior = json.loads(marker.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise BackupError("Cannot check the previous import's video destination safely") from exc
+        prior_files = {i["renamed"] for i in (prior or {}).get("selected_files", [])}
         for item in selected:
-            if Path(item.renamed).suffix.lower() in MEMORIES_VIDEO_SUFFIXES and (alternate / item.renamed).exists():
-                raise BackupError(f"This video already has a second copy with a different Memories choice: {item.renamed}. No extra copy was made.")
+            if not is_video(item.renamed):
+                continue
+            candidates = []
+            if Path(item.renamed).suffix.lower() in MEMORIES_VIDEO_SUFFIXES and alternate:
+                candidates.append(alternate / item.renamed)
+            if item.renamed in prior_files:
+                info = prior.get("backups", {}).get("backup2", {})
+                old_root = info.get("video_path") if Path(item.renamed).suffix.lower() in MEMORIES_VIDEO_SUFFIXES and info.get("video_path") else info.get("path")
+                if old_root:
+                    candidates.append(Path(old_root) / item.renamed)
+            intended = (second / item.renamed).resolve()
+            for previous in candidates:
+                if previous.resolve() != intended and previous.exists():
+                    raise BackupError(f"This video already has a second copy with a different Memories choice or folder: {item.renamed}. No extra copy was made.")
 
     def _make_job_id(self, spec: BackupJobSpec) -> str:
         stamp = datetime.now().strftime("%Y%m%d%H%M%S")
@@ -1059,6 +1078,11 @@ class BackupEngine:
             self.storage.save_manifest(job_id, manifest)
             row = self.storage.get_job(job_id)
             manifest_path = Path(row["manifest_path"]) if row else self.storage.save_manifest(job_id, manifest)
+            self.storage.upsert_job(self._job_row(manifest, manifest_path))
+            self.eventlog.queue(job_id, self._event_payload(manifest))
+            sent, _ = self.eventlog.try_send_job(job_id)
+            manifest["eventlog_status"] = "sent" if sent else "queued"
+            self.storage.save_manifest(job_id, manifest)
             self.storage.upsert_job(self._job_row(manifest, manifest_path))
             return manifest
         except Exception as exc:

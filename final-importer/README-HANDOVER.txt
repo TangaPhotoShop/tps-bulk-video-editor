@@ -37,7 +37,7 @@ Run unittest discovery, safety_smoke_test.py, compiled module/UI self-tests and 
 real Windows updater-helper test. Windows CI also installs into a temporary folder
 and verifies existing sentinel photo/settings files remain unchanged.
 
-Validation for 1.4.4: all 36 Python unit checks passed locally; real Memories 0.8.9
+Validation for 1.4.4: all 37 Python unit checks passed locally; real Memories 0.8.9
 MediaIndex accepted generated MP4/MOV from the approved destination, excluded
 private/partial files, and left card bytes unchanged. compatibility_check.py can
 repeat that source integration check on a developer machine with Node24/ffmpeg.

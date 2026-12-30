@@ -97,6 +97,16 @@ class VideoImport(unittest.TestCase):
             self.engine.run_normal(self.spec)
         self.assertFalse(any(public.rglob("*")))
 
+    def test_changing_public_root_cannot_leave_a_fourth_permanent_copy(self):
+        public = self.video_root(); self.add_video('.MP4'); self.spec.publish_videos = True
+        m = self.engine.run_normal(self.spec)
+        new_public = self.root / 'new-public'; new_public.mkdir()
+        self.store.set_setting('memories_videos_path', str(new_public))
+        with self.assertRaisesRegex(BackupError, 'different Memories choice or folder'):
+            self.engine.run_normal(self.spec)
+        self.assertFalse(any(new_public.rglob('*')))
+        self.assertTrue(any(public.rglob('*.MP4')))
+
     def test_public_folder_cannot_overlap_originals_or_card(self):
         self.add_video(); self.spec.publish_videos = True
         for root in [self.root / 'originals', self.card / 'published', self.root / 'finished']:
