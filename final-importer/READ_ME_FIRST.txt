@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.4
+TPS PHOTO IMPORT & BACKUP v1.4.5
 
 1. Close the existing TPS Photo Import & Backup program.
 2. Run this installer. Open TPS Photo Import & Backup normally.
@@ -6,6 +6,11 @@ TPS PHOTO IMPORT & BACKUP v1.4.4
 Use the familiar Import Event, Backup History and Admin screens.
 Admin shows the installed version and an Open development chat button.
 No Lightroom plug-in or separate test-control program is installed.
+
+FILE COUNTS
+Above the file list, Total / Selected / Excluded stay visible while choosing files.
+A second line shows selected and total photos, selected and total videos, and the
+selected size. Counts follow the import ticks and update with all selection actions.
 
 NORMAL PHOTO WORK
 Import and verify using TPS. Edit in Lightroom as usual. Export using the same
@@ -57,10 +62,10 @@ Photos, import records and saved settings are not removed by the updater.
 FOR THE MANAGER PUBLISHING AN UPDATE
 The installed Update_Publishing folder contains:
   TPS.Photo.Import.latest.json
-  TPS.Photo.Import.Update.1.4.4.zip
+  TPS.Photo.Import.Update.1.4.5.zip
 Copy the ZIP to the shared update folder first, then replace the JSON notice last.
 The other PCs are notified when a genuinely newer version is published there.
-A v1.4.4 PC correctly reports Up to date when the notice also says v1.4.4.
+A v1.4.5 PC correctly reports Up to date when the notice also says v1.4.5.
 Future releases supply their own matching publication files. Never edit a release's
 version number by hand to force installation; package checks must match.
 

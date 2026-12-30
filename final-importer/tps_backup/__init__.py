@@ -1,3 +1,3 @@
-__version__ = "1.4.4"
-BUILD_NUMBER = 10404
+__version__ = "1.4.5"
+BUILD_NUMBER = 10405
 UPDATE_CHANNEL = "stable"

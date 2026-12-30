@@ -15,7 +15,7 @@ publication=root/'Update_Publishing';publication.mkdir(exist_ok=True)
 release=publication/f'TPS.Photo.Import.Update.{__version__}.zip'
 with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED)as z:
     z.write(exe,APP_EXE)
-    z.writestr('RELEASE_NOTES.txt','v'+__version__+' — Familiar importer, visible versions, Admin chat link and manual software updates. Photo/video import with a per-import Memories Yes/No question. SD cards kept for manual in-camera clearing. Event Log and backup verification retained.\n')
-notice={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':UPDATE_CHANNEL,'version':__version__,'build':BUILD_NUMBER,'file':release.name,'bytes':release.stat().st_size,'sha256':hashlib.sha256(release.read_bytes()).hexdigest(),'notes':'Import photos and camera videos. Each video import asks whether to show clips in TPS Memories. Three permanent copies per file, streaming/resumable Dropbox uploads, accurate Event Log photo counts, and SD cards always kept. Manual software installation only.'}
+    z.writestr('RELEASE_NOTES.txt','v'+__version__+' — Prominent live Total / Selected / Excluded counts, photo/video breakdown and selected size. Familiar importer with manual updates. Photo/video import with a per-import Memories Yes/No question. SD cards kept for manual in-camera clearing. Event Log and backup verification retained.\n')
+notice={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':UPDATE_CHANNEL,'version':__version__,'build':BUILD_NUMBER,'file':release.name,'bytes':release.stat().st_size,'sha256':hashlib.sha256(release.read_bytes()).hexdigest(),'notes':'Clear live Total, Selected and Excluded file counts above the file list, plus photo/video breakdown and selected size. Updates with every selection action. Import, backup, Event Log, Memories and SD-card safety retained.'}
 (publication/FEED_NAME).write_text(json.dumps(notice,indent=2),encoding='utf-8')
 print('Source handover and current release publication files prepared.')

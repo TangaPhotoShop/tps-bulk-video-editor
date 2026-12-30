@@ -1,7 +1,15 @@
-TPS PHOTO IMPORT & BACKUP v1.4.4
+TPS PHOTO IMPORT & BACKUP v1.4.5
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
+
+v1.4.5 adds a prominent file-count strip above the file list: Total, Selected and
+Excluded. A separate line shows photo/video selected totals and selected bytes.
+The strip wraps with the panel width rather than competing with the heading.
+Counts refresh after scan, toggles, all/none, inversion, exclusions, ranges and reset.
+Import engine, naming, Dropbox, Event Log, Memories routing and SD safety are unchanged
+from the user-confirmed working v1.4.4. Windows UI checks exercise the counters using
+the actual packaged selection controls, including the empty-screen reset.
 
 Changes: visible version number, Admin development-chat link, periodic notification-only
 update checks, explicit Install update control, verified shared-folder packages,
@@ -37,7 +45,7 @@ Run unittest discovery, safety_smoke_test.py, compiled module/UI self-tests and 
 real Windows updater-helper test. Windows CI also installs into a temporary folder
 and verifies existing sentinel photo/settings files remain unchanged.
 
-Validation for 1.4.4: all 37 Python unit checks passed locally; real Memories 0.8.9
+Baseline validation from 1.4.4: all 37 Python unit checks passed locally; real Memories 0.8.9
 MediaIndex accepted generated MP4/MOV from the approved destination, excluded
 private/partial files, and left card bytes unchanged. compatibility_check.py can
 repeat that source integration check on a developer machine with Node24/ffmpeg.

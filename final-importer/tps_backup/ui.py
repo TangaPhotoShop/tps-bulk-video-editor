@@ -498,10 +498,16 @@ class TPSApp(UpdateControls, tk.Tk):
 
         top = tk.Frame(photos_card, bg=CARD)
         top.grid(row=0, column=0, sticky="ew", padx=16, pady=(14, 8))
-        top.grid_columnconfigure(1, weight=1)
-        tk.Label(top, text="PHOTO SELECTION", bg=CARD, fg=GOLD, font=("Segoe UI Semibold", 9)).grid(row=0, column=0, sticky="w")
-        self.photo_summary = tk.Label(top, text="No card selected", bg=CARD, fg=MUTED, font=("Segoe UI", 9))
-        self.photo_summary.grid(row=0, column=1, sticky="e")
+        top.grid_columnconfigure(0, weight=1)
+        tk.Label(top, text="PHOTO & VIDEO SELECTION", bg=CARD, fg=GOLD, font=("Segoe UI Semibold", 9)).grid(row=0, column=0, sticky="w")
+        self.photo_summary = tk.Label(top, text="Total: 0  |  Selected: 0  |  Excluded: 0", bg=CARD, fg=INK, font=("Segoe UI Semibold", 11), anchor="w", justify="left", wraplength=400)
+        self.photo_summary.grid(row=1, column=0, sticky="ew", pady=(6, 2))
+        self.photo_summary_details = tk.Label(top, text="No card selected", bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=400)
+        self.photo_summary_details.grid(row=2, column=0, sticky="ew")
+        def fit_summary(event):
+            for label in (self.photo_summary, self.photo_summary_details):
+                label.configure(wraplength=max(160, event.width))
+        top.bind("<Configure>", fit_summary)
 
         sourcebar = tk.Frame(photos_card, bg=CARD)
         sourcebar.grid(row=1, column=0, sticky="ew", padx=16, pady=(0, 8))
@@ -850,7 +856,16 @@ class TPSApp(UpdateControls, tk.Tk):
         photos = getattr(self, "photos", [])
         selected = [p for p in photos if p.selected]
         b = sum(p.size for p in selected)
-        self.photo_summary.configure(text=f"{sum(not is_video(p.original_name) for p in selected)} photos + {sum(is_video(p.original_name) for p in selected)} videos selected • {len(photos)-len(selected)} excluded • {human_bytes(b)}")
+        photo_total = sum(not is_video(p.original_name) for p in photos)
+        photo_selected = sum(not is_video(p.original_name) for p in selected)
+        video_total = len(photos) - photo_total
+        video_selected = len(selected) - photo_selected
+        self.photo_summary.configure(text=f"Total: {len(photos):,}  |  Selected: {len(selected):,}  |  Excluded: {len(photos)-len(selected):,}")
+        details = (f"Photos: {photo_selected:,}/{photo_total:,} selected  •  "
+                   f"Videos: {video_selected:,}/{video_total:,} selected  •  Size: {human_bytes(b)}")
+        if not photos and not self.source_var.get().strip():
+            details = "No card selected"
+        self.photo_summary_details.configure(text=details)
 
     def toggle_row(self, event=None):
         item = self.photo_tree.identify_row(event.y) if event else ""
@@ -1356,7 +1371,7 @@ class TPSApp(UpdateControls, tk.Tk):
         if hasattr(self, "photo_tree"):
             self.photo_tree.delete(*self.photo_tree.get_children())
         if hasattr(self, "photo_summary"):
-            self.photo_summary.configure(text="No card selected")
+            self.update_photo_summary()
         if hasattr(self, "preview_canvas"):
             self.preview_canvas.delete("all")
             w = max(1, self.preview_canvas.winfo_width())

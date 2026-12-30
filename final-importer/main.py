@@ -81,6 +81,27 @@ if __name__ == "__main__":
             assert "this import only" in question.call_args.args[1]
         with patch("tps_backup.ui.messagebox.askyesno", return_value=True):
             assert app.ask_video_publication([video]) is True
+        # Exercise the visible counts with the existing selection controls.
+        app.photos = [SourcePhoto("one.JPG", "one.JPG", "1", True, 1000),
+                      SourcePhoto("two.JPG", "two.JPG", "2", False, 2000),
+                      SourcePhoto("three.MOV", "three.MOV", "3", True, 3000)]
+        app.rebuild_photo_tree()
+        assert app.photo_summary.cget("text") == "Total: 3  |  Selected: 2  |  Excluded: 1"
+        assert "Photos: 1/2 selected" in app.photo_summary_details.cget("text")
+        assert "Videos: 1/1 selected" in app.photo_summary_details.cget("text")
+        app.set_all_selected(False)
+        assert "Selected: 0  |  Excluded: 3" in app.photo_summary.cget("text")
+        app.set_all_selected(True)
+        assert "Selected: 3  |  Excluded: 0" in app.photo_summary.cget("text")
+        app.invert_selection()
+        assert "Selected: 0  |  Excluded: 3" in app.photo_summary.cget("text")
+        app.range_start.set("2"); app.range_end.set("3"); app.select_range()
+        assert "Selected: 2  |  Excluded: 1" in app.photo_summary.cget("text")
+        app.photo_tree.selection_set("2"); app.exclude_tree_selection()
+        assert "Selected: 1  |  Excluded: 2" in app.photo_summary.cget("text")
+        app.reset_import_screen()
+        assert app.photo_summary.cget("text") == "Total: 0  |  Selected: 0  |  Excluded: 0"
+        assert app.photo_summary_details.cget("text") == "No card selected"
         assert not hasattr(app,"delete_var") and not hasattr(app,"admin_delete_default_var")
         widgets=[]
         def collect(widget):
@@ -90,7 +111,7 @@ if __name__ == "__main__":
         assert not any("delete imported" in str(w.cget("text")).lower() for w in widgets if "text" in w.keys())
         assert "tps-ui-check-" in str(app.storage.db_path)
         app.closing=True;app.destroy()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; live file counts and selection actions; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:
