@@ -15,7 +15,7 @@ publication=root/'Update_Publishing';publication.mkdir(exist_ok=True)
 release=publication/f'TPS.Photo.Import.Update.{__version__}.zip'
 with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED)as z:
     z.write(exe,APP_EXE)
-    z.writestr('RELEASE_NOTES.txt','v'+__version__+' — Small numbered file rows, compact text and balanced columns. Installer closes only idle cooperating TPS apps; busy work blocks installation. Older builds need one manual close. Backup, Event Log, Memories and SD retention preserved.\n')
-notice={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':UPDATE_CHANNEL,'version':__version__,'build':BUILD_NUMBER,'file':release.name,'bytes':release.stat().st_size,'sha256':hashlib.sha256(release.read_bytes()).hexdigest(),'notes':'Numbered file rows, smaller text and improved column spacing. Installer closes idle v1.4.6+ apps only; active imports/uploads/syncs block installation. Earlier builds need a manual close once. Existing import, backup, Event Log and Memories workflow retained.'}
+    z.writestr('RELEASE_NOTES.txt','v'+__version__+' — Video files now show a generic film/play thumbnail immediately. Photo previews, numbered rows, file counts, idle-only installer close, backup verification, Event Log, Memories and SD retention are preserved.\n')
+notice={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':UPDATE_CHANNEL,'version':__version__,'build':BUILD_NUMBER,'file':release.name,'bytes':release.stat().st_size,'sha256':hashlib.sha256(release.read_bytes()).hexdigest(),'notes':'Generic video thumbnail with a clear play symbol. Appears immediately for each video and stays visible through selection changes. Existing photo previews, row numbers, file counts, backup verification and idle-only installer close retained.'}
 (publication/FEED_NAME).write_text(json.dumps(notice,indent=2),encoding='utf-8')
 print('Source handover and current release publication files prepared.')

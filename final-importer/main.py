@@ -94,11 +94,18 @@ if __name__ == "__main__":
         assert app.photo_tree["columns"] == ("index", "include", "original", "number", "size")
         assert [app.photo_tree.set(i, "index") for i in app.photo_tree.get_children()] == ["1", "2", "3"]
         assert app.photo_tree.heading("number", "text") == "File no."
+        video_icon = str(app.video_thumbnail_image)
+        assert app.video_thumbnail_image.width() == 56 and app.video_thumbnail_image.height() == 46
+        assert video_icon in app.photo_tree.item("2", "image")
+        assert not app.photo_tree.item("0", "image")
+        assert app.video_thumbnail_image.get(28, 23) == (255, 255, 255)
         assert app.photo_tree.column("original", "stretch")
         assert not app.photo_tree.column("index", "stretch")
         assert "Photos: 1/2 selected" in app.photo_summary_details.cget("text")
         assert "Videos: 1/1 selected" in app.photo_summary_details.cget("text")
         app.set_all_selected(False)
+        assert str(app.video_thumbnail_image) == video_icon
+        assert video_icon in app.photo_tree.item("2", "image")
         assert "Selected: 0  |  Excluded: 3" in app.photo_summary.cget("text")
         app.set_all_selected(True)
         assert "Selected: 3  |  Excluded: 0" in app.photo_summary.cget("text")
@@ -118,7 +125,9 @@ if __name__ == "__main__":
         assert app.photo_tree.set("0", "number") == "1"
         assert app.installer_close_window and app.installer_close_window.hwnd
 
+        assert video_icon in app.photo_tree.item("2", "image")
         app.reset_import_screen()
+        assert str(app.video_thumbnail_image) == video_icon
         assert app.photo_summary.cget("text") == "Total: 0  |  Selected: 0  |  Excluded: 0"
         assert app.photo_summary_details.cget("text") == "No card selected"
         assert not hasattr(app,"delete_var") and not hasattr(app,"admin_delete_default_var")
@@ -132,7 +141,7 @@ if __name__ == "__main__":
         app.closing=True;app.destroy()
         if app.installer_close_window:
             app.installer_close_window.close()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:

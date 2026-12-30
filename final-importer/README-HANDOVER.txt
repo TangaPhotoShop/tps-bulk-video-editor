@@ -1,9 +1,17 @@
-TPS PHOTO IMPORT & BACKUP v1.4.6
+TPS PHOTO IMPORT & BACKUP v1.4.7
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
 
-v1.4.6 adds a stable 1-based row index, 8-point file-list text, compact fixed
+v1.4.7 shows a shared 56x46 film/play graphic in each video thumbnail cell.
+It uses native Tk PhotoImage drawing, works independently of Pillow or video
+codecs, and is assigned synchronously during list rebuilds. The single image
+reference lives for the app session and survives exclusions, selection changes
+and rescans. Photo thumbnails retain their existing background generation.
+The compiled UI check verifies the icon, size, play pixels and persistence.
+No media files are read, modified, decoded or copied to create this icon.
+
+v1.4.6 added a stable 1-based row index, 8-point file-list text, compact fixed
 numeric columns and an expanding filename column. Camera numbers remain separate.
 Totals, inclusion ticks and range selection retain their existing meanings.
 

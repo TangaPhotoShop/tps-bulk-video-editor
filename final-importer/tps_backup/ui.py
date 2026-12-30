@@ -217,6 +217,7 @@ class TPSApp(UpdateControls, tk.Tk):
         self.preview_photo_path = None
         self.preview_resize_after = None
         self.thumbnail_images = {}
+        self.video_thumbnail_image = None
         self.thumbnail_generation = 0
         self.admin_unlocked = False
         self.backup_in_progress = False
@@ -803,10 +804,25 @@ class TPSApp(UpdateControls, tk.Tk):
             messagebox.showerror("Scan failed", str(exc), parent=self)
             self.set_banner("Could not scan the selected source.", RED)
 
+    def video_thumbnail(self):
+        """One shared play/film icon, rendered in memory without reading a clip."""
+        if self.video_thumbnail_image is None:
+            icon = tk.PhotoImage(master=self, width=56, height=46)
+            icon.put("#1C252A", to=(0, 0, 56, 46))
+            icon.put("#0D7885", to=(4, 4, 52, 42))
+            for x in (7, 45):
+                for y in (8, 17, 26, 35):
+                    icon.put("#1C252A", to=(x, y, x + 4, y + 4))
+            for dy in range(-10, 11):
+                width = 14 * (10 - abs(dy)) // 10 + 1
+                icon.put("#FFFFFF", to=(22, 23 + dy, 22 + width, 24 + dy))
+            self.video_thumbnail_image = icon
+        return self.video_thumbnail_image
+
     def rebuild_photo_tree(self):
         self.photo_tree.delete(*self.photo_tree.get_children())
         for i, photo in enumerate(getattr(self, "photos", [])):
-            thumb = self.thumbnail_images.get(photo.path, "")
+            thumb = self.video_thumbnail() if is_video(photo.original_name) else self.thumbnail_images.get(photo.path, "")
             self.photo_tree.insert(
                 "",
                 "end",

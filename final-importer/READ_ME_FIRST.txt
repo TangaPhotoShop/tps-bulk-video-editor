@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.6
+TPS PHOTO IMPORT & BACKUP v1.4.7
 
 1. Finish any imports and uploads before installing.
 2. Run this installer. Idle TPS v1.4.6+ windows close automatically.
@@ -12,6 +12,8 @@ Admin shows the installed version and an Open development chat button.
 No Lightroom plug-in or separate test-control program is installed.
 
 FILE LIST
+Video rows show a generic film/play icon immediately. Photo thumbnails stay as usual.
+The icon is shared in memory; no video decoding or extra media copies are needed.
 Each file now has a small row number (#): 1, 2, 3 and so on, including excluded rows.
 File no. remains the camera file number. Smaller text and compact fixed columns
 leave the filename column more room; only the filename column expands.
@@ -71,10 +73,10 @@ Photos, import records and saved settings are not removed by the updater.
 FOR THE MANAGER PUBLISHING AN UPDATE
 The installed Update_Publishing folder contains:
   TPS.Photo.Import.latest.json
-  TPS.Photo.Import.Update.1.4.6.zip
+  TPS.Photo.Import.Update.1.4.7.zip
 Copy the ZIP to the shared update folder first, then replace the JSON notice last.
 The other PCs are notified when a genuinely newer version is published there.
-A v1.4.6 PC correctly reports Up to date when the notice also says v1.4.6.
+A v1.4.7 PC correctly reports Up to date when the notice also says v1.4.7.
 Future releases supply their own matching publication files. Never edit a release's
 version number by hand to force installation; package checks must match.
 
