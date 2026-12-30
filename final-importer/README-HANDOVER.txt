@@ -32,7 +32,7 @@ Dropbox files are not expired. Admin explicitly confirms destructive policy chan
 The optional policy does not inspect Memories order databases; leave working
 expiry off wherever older exports are still required for orders or editing.
 
-61 local tests cover eligibility, safe defaults, card removal during cloud upload,
+64 local tests cover eligibility, safe defaults, card removal during cloud upload,
 verified-source fallback, cloud deletion/failure, keep markers, root changes and
 recent edits. Windows compiled UI additionally checks completion-dialog wording,
 ready/blocked states, folder buttons and retention controls. Existing actual

@@ -3,7 +3,7 @@ import os
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import test_card_retention as retention
 from tps_backup.completion import card_removal_ready, saved_folders
@@ -71,6 +71,27 @@ class CompletionRetention(unittest.TestCase):
         self.assertFalse((Path(m['backups']['backup1']['path']) / name).exists())
         self.assertTrue((Path(m['backups']['backup2']['path']) / name).exists())
         self.assertTrue(self.source.exists())
+
+    def test_disabling_retention_during_cloud_check_preserves_media(self):
+        m = self.expired(); self.store.set_setting('working_retention_days', 7)
+        cloud = Mock()
+        def verified_then_disabled(manifest):
+            self.store.set_setting('working_retention_days', 0)
+            return {x['renamed']: 'a' * 64 for x in m['selected_files']}
+        cloud.verify_cloud_originals.side_effect = verified_then_disabled
+        self.assertEqual(cleanup_saved_copies(self.engine, cloud), 0)
+        self.assertTrue((Path(m['backups']['backup2']['path']) / m['selected_files'][0]['renamed']).exists())
+
+    def test_removable_backup_drive_cannot_be_expired(self):
+        m = self.expired(); self.store.set_setting('working_retention_days', 7)
+        with patch('tps_backup.retention._drive_type', return_value=2):
+            self.assertEqual(expired_plan(self.store, m), [])
+
+    def test_admin_batch_setting_failure_rolls_back_every_setting(self):
+        old = self.store.get_setting('working_retention_days')
+        with self.assertRaises(TypeError):
+            self.store.set_settings({'working_retention_days': 7, 'bad_fixture': object()})
+        self.assertEqual(self.store.get_setting('working_retention_days'), old)
 
     def test_cloud_failure_keeps_all_local_files(self):
         m = self.expired(); self.store.set_setting('originals_retention_days', 7)

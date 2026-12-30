@@ -179,6 +179,13 @@ class Storage:
                 (key, json.dumps(value)),
             )
 
+    def set_settings(self, values: dict[str, Any]) -> None:
+        """Commit related Admin paths and retention rules as one coherent policy."""
+        with self.connect() as conn:
+            for key, value in values.items():
+                if key == "delete_after_verified_default": value = False
+                conn.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, json.dumps(value)))
+
     def all_settings(self) -> dict[str, Any]:
         with self.connect() as conn:
             rows = conn.execute("SELECT key, value FROM settings").fetchall()

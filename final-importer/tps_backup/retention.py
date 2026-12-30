@@ -2,12 +2,19 @@
 from datetime import datetime, timedelta
 from pathlib import Path
 import json
+import os
 
 from .media import MEMORIES_VIDEO_SUFFIXES
 
 
 def _linked(path):
     return path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction())
+
+
+def _drive_type(path):
+    if os.name != 'nt': return 3
+    import ctypes
+    return int(ctypes.windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(path.drive + "\\")))
 
 
 def expired_plan(storage, manifest, now=None):
@@ -36,13 +43,13 @@ def expired_plan(storage, manifest, now=None):
         for role, setting in [('backup2', 'working_retention_days'), ('backup1', 'originals_retention_days')]:
             days = int(storage.get_setting(setting, 0) or 0)
             info = backups.get(role, {})
-            if days <= 0 or info.get('status') != 'verified' or now - created < timedelta(days=days):
+            if days <= 0 or info.get('status') not in ('verified', 'retention_in_progress') or now - created < timedelta(days=days):
                 continue
             configured = str(storage.get_setting(role + '_path', '') or '').strip()
             if not configured: continue
             base = Path(configured)
             folder = Path(info.get('path', ''))
-            if not base.is_absolute() or _linked(base) or _linked(folder): continue
+            if not base.is_absolute() or _linked(base) or _linked(folder) or _drive_type(base) not in (3, 4): continue
             if folder.resolve() != base.resolve() / name or not folder.is_dir(): continue
             if base.resolve() == source or base.resolve().is_relative_to(source): continue
             marker = folder / 'TPS-IMPORT-MANIFEST.json'
@@ -57,9 +64,11 @@ def expired_plan(storage, manifest, now=None):
                     video_base = Path(str(storage.get_setting('memories_videos_path', '') or ''))
                     if not video_base.is_absolute() or target.resolve() != video_base.resolve() / name:
                         raise ValueError('Video retention location changed; keep the files')
-                    if _linked(video_base) or _linked(target): raise ValueError('Linked video folder')
+                    if _linked(video_base) or _linked(target) or _drive_type(video_base) not in (3, 4): raise ValueError('Linked or removable video folder')
                     roots.add(target)
                 path = target / item['renamed']
+                if not path.exists() and info.get('status') == 'retention_in_progress':
+                    continue
                 if _linked(path) or not path.is_file() or path.resolve().parent != target.resolve():
                     raise ValueError('Missing or linked media; keep the files')
                 if target.resolve() == source or target.resolve().is_relative_to(source):
@@ -104,6 +113,10 @@ def cleanup_saved_copies(engine, cloud_client):
             manifest['backups']['dropbox']['retention_proof'] = proof
             storage.save_manifest(row['id'], manifest)
             for plan in plans:
+                # Re-read policy and hold markers after potentially slow cloud checks.
+                refreshed = {p['role']: p for p in expired_plan(storage, manifest)}
+                if plan['role'] not in refreshed: continue
+                plan = refreshed[plan['role']]
                 # Mark before mutation so an interrupted cleanup cannot report
                 # that every saved file is still verified and present.
                 info = manifest['backups'][plan['role']]
@@ -112,14 +125,24 @@ def cleanup_saved_copies(engine, cloud_client):
                 row['primary_status' if plan['role'] == 'backup1' else 'backup2_status'] = info['status']
                 storage.upsert_job(row)
                 # The helper never removes a directory tree or any unlisted file.
-                for path in plan['files']: path.unlink()
+                for path in plan['files']:
+                    policy = 'originals_retention_days' if plan['role'] == 'backup1' else 'working_retention_days'
+                    root_key = 'backup1_path' if plan['role'] == 'backup1' else ('memories_videos_path' if manifest['backups']['backup2'].get('video_path') == str(path.parent) else 'backup2_path')
+                    expected_parent = Path(str(storage.get_setting(root_key, '') or '')).resolve() / manifest['folder_name']
+                    if (manifest['job_id'] in storage.get_setting('kept_jobs', [])
+                            or int(storage.get_setting(policy, 0) or 0) != plan['days']
+                            or path.parent.resolve() != expected_parent
+                            or any((f / 'TPS-KEEP').exists() or (f / '.tps-keep').exists() for f in plan['folders'])
+                            or datetime.now().timestamp() - path.stat().st_mtime < plan['days'] * 86400):
+                        raise ValueError('Retention policy, protection or file age changed; remaining files kept')
+                    path.unlink()
+                    removed += 1
                 info['status'] = 'expired_by_admin_retention'
                 info['expired_at'] = datetime.now().isoformat()
                 storage.save_manifest(row['id'], manifest)
                 row['primary_status' if plan['role'] == 'backup1' else 'backup2_status'] = info['status']
                 storage.upsert_job(row)
                 engine._log_stage(row['id'], 'retention', 'expired', f"{plan['role']}: {len(plan['files'])} files after {plan['days']} days")
-                removed += len(plan['files'])
         except Exception as exc:
             engine._log_stage(row['id'], 'retention', 'kept', str(exc))
         finally:

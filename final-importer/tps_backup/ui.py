@@ -2346,15 +2346,14 @@ class TPSApp(UpdateControls, tk.Tk):
             + "\n".join(("Main originals" if k == "originals_retention_days" else "Working / Memories") + f": {n} days" for k, n in changed)
             + "\n\nDeleting originals makes Lightroom source files unavailable. Working expiry removes finished exports; Dropbox stores originals only.\nUntracked files, kept jobs and SD cards are excluded. Enable these retention periods?", parent=self, default="no"):
             return
-        for key, value in retention.items(): self.storage.set_setting(key, value)
-        if hasattr(self,"updates_folder"):
-            self.storage.set_setting("updates_folder",self.updates_folder.get().strip())
-        for key, var in self.admin_path_vars.items():
-            self.storage.set_setting(key, var.get().strip())
-        self.storage.set_setting("dropbox_app_key", self.dropbox_app_key_var.get().strip())
-        self.storage.set_setting("network_concurrency_limit", max(1, min(6, int(self.admin_network_limit_var.get() or 2))))
-        self.storage.set_setting("safety_cache_retention_days", cache_days)
-        self.storage.set_setting("delete_after_verified_default", False)
+        settings = dict(retention)
+        settings.update({key: var.get().strip() for key, var in self.admin_path_vars.items()})
+        if hasattr(self, "updates_folder"): settings["updates_folder"] = self.updates_folder.get().strip()
+        settings["dropbox_app_key"] = self.dropbox_app_key_var.get().strip()
+        settings["network_concurrency_limit"] = max(1, min(6, int(self.admin_network_limit_var.get() or 2)))
+        settings["safety_cache_retention_days"] = cache_days
+        settings["delete_after_verified_default"] = False
+        self.storage.set_settings(settings)
         self.load_reference_data()
         self.refresh_backup_destination_labels()
         if show_message:
