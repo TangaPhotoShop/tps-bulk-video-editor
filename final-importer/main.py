@@ -28,6 +28,7 @@ def packaged_self_test() -> int:
             "auto_sync_eventlog_queue",
             "admin_test_eventlog",
             "confirm_backup_details",
+            "ask_video_publication",
             "auto_check_connections_on_load",
             "apply_startup_connection_results",
             "reset_import_screen",
@@ -70,6 +71,16 @@ if __name__ == "__main__":
         assert app.update_install_button.instate(["disabled"])
         assert __version__ in app.title()
         assert app.updates_folder.get()
+        assert "memories_videos_path" in app.admin_path_vars
+        from unittest.mock import patch
+        from tps_backup.backup_engine import SourcePhoto
+        video = SourcePhoto("fake.MOV", "fake.MOV", "1", True, 1)
+        with patch("tps_backup.ui.messagebox.askyesno", return_value=False) as question:
+            assert app.ask_video_publication([video]) is False
+            assert question.call_args.kwargs["default"] == "no"
+            assert "this import only" in question.call_args.args[1]
+        with patch("tps_backup.ui.messagebox.askyesno", return_value=True):
+            assert app.ask_video_publication([video]) is True
         assert not hasattr(app,"delete_var") and not hasattr(app,"admin_delete_default_var")
         widgets=[]
         def collect(widget):
@@ -79,7 +90,7 @@ if __name__ == "__main__":
         assert not any("delete imported" in str(w.cget("text")).lower() for w in widgets if "text" in w.keys())
         assert "tps-ui-check-" in str(app.storage.db_path)
         app.closing=True;app.destroy()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; chat link; disposable settings",encoding="utf-8")
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:

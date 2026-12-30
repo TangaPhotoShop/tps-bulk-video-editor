@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.3
+TPS PHOTO IMPORT & BACKUP v1.4.4
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
@@ -7,8 +7,17 @@ Changes: visible version number, Admin development-chat link, periodic notificat
 update checks, explicit Install update control, verified shared-folder packages,
 atomic EXE replacement with rollback, per-user installer with no broad file deletion.
 
-Dropbox, Event Log and reference-sync modules are unchanged. Import verification
-and naming are retained. SD-card deletion is permanently disabled in the engine,
+Event Log transport and reference-sync modules are unchanged. Photo-only Event Log
+payload compatibility is tested; media jobs count JPEGs as photos and report video
+counts/publication in supported notes. Original naming for JPEGs is retained.
+Video suffixes are preserved. Selected videos prompt once per import (default No).
+The second video copy is routed either privately or to the configured Memories
+video source, avoiding a fourth full-size copy. Approved MP4/MOV/M4V work with
+Memories 0.8.9 direct pickup enabled; AVI/MTS/M2TS stay private. Group/Other
+publication is blocked until Memories recognises their event folders.
+Large Dropbox files use bounded-memory session uploads, durable offsets, pause/
+resume and expired-session/uncertain-offset recovery, plus final content hashes.
+Import verification is retained. SD-card deletion is permanently disabled in the engine,
 and both deletion checkboxes have been removed. Legacy deletion settings are forced
 off. Temporary caches can expire after verified backups without a software SD-clear
 flag; cache paths and the original backup are checked before release. No Lightroom plug-in, source swapping, catalogue
@@ -27,3 +36,11 @@ Build: Python 3.12 on Windows, requirements.txt, PyInstaller, Inno Setup 6.
 Run unittest discovery, safety_smoke_test.py, compiled module/UI self-tests and the
 real Windows updater-helper test. Windows CI also installs into a temporary folder
 and verifies existing sentinel photo/settings files remain unchanged.
+
+Validation for 1.4.4: all 36 Python unit checks passed locally; real Memories 0.8.9
+MediaIndex accepted generated MP4/MOV from the approved destination, excluded
+private/partial files, and left card bytes unchanged. compatibility_check.py can
+repeat that source integration check on a developer machine with Node24/ffmpeg.
+Windows CI additionally tests both answers of the actual compiled UI question,
+then the Windows updater helper and installer preservation checks. No live card,
+Lightroom catalogue, Event Log entry or Dropbox account is used by these checks.

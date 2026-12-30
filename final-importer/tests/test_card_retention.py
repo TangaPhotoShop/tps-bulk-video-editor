@@ -57,8 +57,7 @@ class CardRetention(unittest.TestCase):
     def test_corrupt_original_backup_prevents_cache_release(self):
         cache=self.old_verified_job();p=Path(self.m['backups']['backup1']['path'])/self.m['selected_files'][0]['renamed'];p.write_bytes(b'x'*p.stat().st_size)
         self.assertEqual(self.engine.cleanup_expired_safety_cache(),0);self.assertTrue(cache.exists());self.assertTrue(self.source.exists())
-    def test_event_log_payload_is_unchanged(self):
-        text=(ROOT/'tps_backup/backup_engine.py').read_text();tree=ast.parse(text)
-        cls=next(n for n in tree.body if isinstance(n,ast.ClassDef)and n.name=='BackupEngine')
-        fn=next(n for n in cls.body if isinstance(n,ast.FunctionDef)and n.name=='_event_payload')
-        self.assertEqual(hashlib.sha256(ast.get_source_segment(text,fn).encode()).hexdigest(),(ROOT/'EVENT_PAYLOAD_SHA256.txt').read_text().strip())
+    def test_photo_only_event_log_contract_is_retained(self):
+        m=self.engine.run_normal(self.spec);payload=self.engine._event_payload(m)
+        expected={"import_id":m["job_id"],"date":"2026-12-30","photographer":"Steve","photographer_initials":"SW","event":"ATV Quad Bikes","event_code":"ATV","event_time":"09:00","quantity_type":"bikes","number_of_bikes":4,"number_of_guests":None,"number_of_photos":1,"excluded_photos":0,"issue_type":"No issues","notes":"","backup_status":m["status"],"primary_status":"verified","backup2_status":"verified","dropbox_status":"not_connected","emergency_status":"not_used","folder_name":m["folder_name"]}
+        self.assertEqual(payload,expected)

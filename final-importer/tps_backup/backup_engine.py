@@ -16,12 +16,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Iterable, Any
 
+from .media import PHOTO_SUFFIXES, VIDEO_SUFFIXES, MEDIA_SUFFIXES, MEMORIES_VIDEO_SUFFIXES, SecondCopy, is_video, media_counts
 from .storage import Storage
 from .eventlog import EventLogClient
 from .dropbox_client import DROPBOX_DESTINATION
 
 CHUNK_SIZE = 8 * 1024 * 1024
-JPEG_SUFFIXES = {".jpg", ".jpeg"}
+JPEG_SUFFIXES = PHOTO_SUFFIXES
 
 
 class BackupError(RuntimeError):
@@ -53,6 +54,7 @@ class BackupJobSpec:
     source_path: str
     photos: list[SourcePhoto]
     delete_after_verified: bool = False
+    publish_videos: bool = False
 
 
 @dataclass
@@ -110,12 +112,16 @@ def discover_photos(source: str | Path) -> list[SourcePhoto]:
     root = Path(source)
     if not root.exists():
         return []
-    dcim = root / "DCIM"
-    scan_root = dcim if dcim.exists() and dcim.is_dir() else root
+    # Include camera video directories outside DCIM; ignore proxies and sidecars.
     candidates: list[Path] = []
-    for p in scan_root.rglob("*"):
-        if p.is_file() and p.suffix.lower() in JPEG_SUFFIXES:
-            candidates.append(p)
+    for folder, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = [d for d in dirs if d.lower() not in {"$recycle.bin", "system volume information"}
+                   and not (Path(folder) / d).is_symlink()
+                   and not (hasattr(Path(folder) / d, "is_junction") and (Path(folder) / d).is_junction())]
+        for name in files:
+            p = Path(folder) / name
+            if not p.is_symlink() and p.suffix.lower() in MEDIA_SUFFIXES:
+                candidates.append(p)
     candidates.sort(key=lambda p: (str(p.parent).lower(), p.name.lower()))
     photos = []
     for p in candidates:
@@ -381,11 +387,56 @@ class BackupEngine:
                 continue
             number = p.number or extract_camera_number(p.original_name)
             base = number
-            used[base] = used.get(base, 0) + 1
-            suffix = "" if used[base] == 1 else f"-{used[base]:02d}"
-            p.renamed = f"{folder}-{base}{suffix}.JPG"
+            extension = Path(p.original_name).suffix.upper() if is_video(p.original_name) else ".JPG"
+            if Path(p.original_name).suffix.lower() not in MEDIA_SUFFIXES:
+                raise BackupError(f"Unsupported media type: {p.original_name}")
+            key = base + extension
+            used[key] = used.get(key, 0) + 1
+            suffix = "" if used[key] == 1 else f"-{used[key]:02d}"
+            p.renamed = f"{folder}-{base}{suffix}{extension}"
             photos.append(p)
         return folder, photos
+
+    def _video_destination(self, folder_name, publish, selected, source_path):
+        playable = [p for p in selected if Path(p.original_name).suffix.lower() in MEMORIES_VIDEO_SUFFIXES]
+        if not publish or not playable:
+            return None
+        raw = str(self.storage.get_setting("memories_videos_path", "") or "").strip()
+        if not raw:
+            raise BackupError("Choose the TPS Memories finished-video folder in Admin first, or select No to back up videos privately.")
+        root = Path(raw).resolve()
+        if not Path(raw).is_absolute():
+            raise BackupError("The Memories video folder must be an absolute folder path.")
+        protected = [("source card", source_path), ("safety cache", str(self._safety_cache_root()))]
+        protected += [(key, self.storage.get_setting(key, "")) for key in ("backup1_path", "backup2_path", "emergency_path")]
+        for label, value in protected:
+            if value:
+                other = Path(value).resolve()
+                if root == other or root.is_relative_to(other) or other.is_relative_to(root):
+                    raise BackupError(f"The Memories video folder must be separate from {label}.")
+        return Path(raw) / folder_name
+
+    def _validate_recorded_video_path(self, path, folder_name, source_path):
+        path = Path(path)
+        if not path.is_absolute() or path.name != folder_name:
+            raise BackupError("Invalid recorded Memories video destination")
+        root = path.parent.resolve()
+        for value in [source_path, str(self._safety_cache_root())] + [self.storage.get_setting(k, "") for k in ("backup1_path", "backup2_path", "emergency_path")]:
+            if value:
+                other = Path(value).resolve()
+                if root == other or root.is_relative_to(other) or other.is_relative_to(root):
+                    raise BackupError("Recorded Memories video folder overlaps a protected location")
+
+    def _check_video_choice_collision(self, second, selected, folder_name):
+        # Reimporting the same clip with the opposite choice must not silently
+        # publish a private clip or retain a fourth permanent media copy.
+        raw = str(self.storage.get_setting("memories_videos_path", "") or "").strip()
+        if not raw:
+            return
+        alternate = second.primary if second.videos else Path(raw) / folder_name
+        for item in selected:
+            if Path(item.renamed).suffix.lower() in MEMORIES_VIDEO_SUFFIXES and (alternate / item.renamed).exists():
+                raise BackupError(f"This video already has a second copy with a different Memories choice: {item.renamed}. No extra copy was made.")
 
     def _make_job_id(self, spec: BackupJobSpec) -> str:
         stamp = datetime.now().strftime("%Y%m%d%H%M%S")
@@ -482,7 +533,7 @@ class BackupEngine:
         actual = 0
         partials = []
         for p in folder.iterdir():
-            if p.is_file() and p.suffix.lower() in JPEG_SUFFIXES:
+            if p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES:
                 actual += 1
             if p.is_file() and p.name.lower().endswith(".tpspartial"):
                 partials.append(p.name)
@@ -576,14 +627,15 @@ class BackupEngine:
     def run_normal(self, spec: BackupJobSpec, progress: Callable[[ProgressEvent], None] | None = None) -> dict[str, Any]:
         """Create a verified local safety copy first, then two sequential network copies.
 
-        The SD card is never deleted here. The UI asks for a separate final confirmation,
         Source cards are always retained; photographers clear them in the camera.
         """
         self.reset_cancel()
         folder_name, photos = self._build_names(spec)
+        if spec.publish_videos and str(spec.event_code).upper() not in {"ATV", "SAND", "DOL", "SUN", "WHALE"}:
+            raise BackupError("This Memories version does not recognise this event folder. Choose No to back up videos privately.")
         selected = [p for p in photos if p.selected]
         if not selected:
-            raise BackupError("No photos selected")
+            raise BackupError("No photos or videos selected")
 
         total_bytes = sum(p.size for p in selected)
         cache_ok, cache_msg, _ = self.preflight_safety_cache(total_bytes)
@@ -594,7 +646,9 @@ class BackupEngine:
         created = datetime.now().isoformat()
         cache_folder = self._safety_cache_root() / folder_name / job_id
         b1 = Path(str(self.storage.get_setting("backup1_path", "") or "")) / folder_name
-        b2 = Path(str(self.storage.get_setting("backup2_path", "") or "")) / folder_name
+        video_folder = self._video_destination(folder_name, spec.publish_videos, selected, spec.source_path)
+        b2 = SecondCopy(Path(str(self.storage.get_setting("backup2_path", "") or "")) / folder_name, video_folder)
+        self._check_video_choice_collision(b2, selected, folder_name)
         dropbox_status = "pending" if (
             self.storage.get_setting("dropbox_app_key", "")
             and self.storage.get_setting("dropbox_refresh_token", "")
@@ -618,6 +672,13 @@ class BackupEngine:
                 "issue_type": spec.issue_type,
                 "notes": spec.notes,
             },
+            "publish_videos": bool(spec.publish_videos),
+            "video_destination": str(self._video_destination(folder_name, spec.publish_videos, selected, spec.source_path) or ""),
+            "photo_count": sum(not is_video(p.original_name) for p in selected),
+            "video_count": sum(is_video(p.original_name) for p in selected),
+            "memories_video_count": sum(spec.publish_videos and Path(p.original_name).suffix.lower() in MEMORIES_VIDEO_SUFFIXES for p in selected),
+            "excluded_photo_count": sum(not p.selected and not is_video(p.original_name) for p in photos),
+            "excluded_video_count": sum(not p.selected and is_video(p.original_name) for p in photos),
             "excluded_count": len([p for p in photos if not p.selected]),
             "selected_files": [],
             "backups": {
@@ -627,7 +688,7 @@ class BackupEngine:
                     "retain_days": int(self.storage.get_setting("safety_cache_retention_days", 7) or 7),
                 },
                 "backup1": {"path": str(b1), "status": "pending"},
-                "backup2": {"path": str(b2), "status": "pending"},
+                "backup2": {"path": str(b2), "video_path": str(video_folder or ""), "status": "pending"},
                 "dropbox": {
                     "path": f"{DROPBOX_DESTINATION}/{folder_name}",
                     "status": dropbox_status,
@@ -724,9 +785,21 @@ class BackupEngine:
                     "The SD card has NOT been deleted and the local safety cache is intact."
                 )
 
-            for folder in (b1, b2):
+            if video_folder:
+                video_bytes = sum(p.size for p in selected if Path(p.original_name).suffix.lower() in MEMORIES_VIDEO_SUFFIXES)
+                ok, msg, free = self.preflight_path(str(video_folder.parent), video_bytes)
+                if not ok:
+                    raise BackupError(f"Memories video folder unavailable: {msg}")
+                # The extra root can share a volume with the two backup roots.
+                required = video_bytes + sum(total_bytes for path in (b1, b2.primary)
+                    if path_network_identity(path) == path_network_identity(video_folder))
+                if free < required + max(2 * 1024**3, required // 5):
+                    raise BackupError("Insufficient shared destination space for all verified media copies")
+            for folder in [b1] + b2.all_paths:
                 folder.mkdir(parents=True, exist_ok=True)
                 folder_locks.append(self._acquire_folder_lock(folder, job_id))
+
+            self._check_video_choice_collision(b2, selected, folder_name)
 
             # 4) LOCAL CACHE -> BACKUP 1. Only one network destination is written at a time.
             self._log_stage(job_id, "backup1", "started", str(b1))
@@ -778,7 +851,7 @@ class BackupEngine:
             self.storage.upsert_job(self._job_row(manifest, manifest_path))
             self._log_stage(job_id, "backup2", "verified", f"{len(selected)} files SHA-256 verified")
 
-            # 6) Verify all three exact copies one more time before presenting the delete option.
+            # 6) Verify all three exact copies one more time before reporting completion.
             for key, folder in (("local_cache", cache_folder), ("backup1", b1), ("backup2", b2)):
                 self._verify_folder_count(folder, len(selected))
                 self._verify_manifest_files(folder, manifest["selected_files"])
@@ -786,13 +859,13 @@ class BackupEngine:
                     raise BackupError(f"Final verification state is incomplete for {key}")
 
             manifest["status"] = "verified_safety_plus_2_network_dropbox_pending"
-            manifest["pre_delete_verified_at"] = datetime.now().isoformat()
+            manifest["final_verified_at"] = datetime.now().isoformat()
             self.storage.save_manifest(job_id, manifest)
             self._write_manifest_copy(cache_folder, manifest)
             self._write_manifest_copy(b1, manifest)
             self._write_manifest_copy(b2, manifest)
             self.storage.upsert_job(self._job_row(manifest, manifest_path))
-            self._log_stage(job_id, "pre_delete_gate", "verified", "Local cache + Backup 1 + Backup 2 fully SHA-256 verified")
+            self._log_stage(job_id, "final_verification", "verified", "Local cache + Backup 1 + Backup 2 fully SHA-256 verified")
 
             payload = self._event_payload(manifest)
             payload["machine_id"] = self.machine_id
@@ -841,9 +914,11 @@ class BackupEngine:
     def run_emergency(self, spec: BackupJobSpec, progress: Callable[[ProgressEvent], None] | None = None) -> dict[str, Any]:
         self.reset_cancel()
         folder_name, photos = self._build_names(spec)
+        if spec.publish_videos and str(spec.event_code).upper() not in {"ATV", "SAND", "DOL", "SUN", "WHALE"}:
+            raise BackupError("This Memories version does not recognise this event folder. Choose No to back up videos privately.")
         selected = [p for p in photos if p.selected]
         if not selected:
-            raise BackupError("No photos selected")
+            raise BackupError("No photos or videos selected")
         total_bytes = sum(p.size for p in selected)
         emergency_root = self.storage.get_setting("emergency_path", "")
         ok, msg, _ = self.preflight_path(emergency_root, total_bytes)
@@ -865,6 +940,13 @@ class BackupEngine:
                 "event_name": spec.event_name, "event_code": spec.event_code, "event_time": spec.event_time,
                 "guests": spec.guests, "issue_type": spec.issue_type, "notes": spec.notes,
             },
+            "publish_videos": bool(spec.publish_videos),
+            "video_destination": str(self._video_destination(folder_name, spec.publish_videos, selected, spec.source_path) or ""),
+            "photo_count": sum(not is_video(p.original_name) for p in selected),
+            "video_count": sum(is_video(p.original_name) for p in selected),
+            "memories_video_count": sum(spec.publish_videos and Path(p.original_name).suffix.lower() in MEMORIES_VIDEO_SUFFIXES for p in selected),
+            "excluded_photo_count": sum(not p.selected and not is_video(p.original_name) for p in photos),
+            "excluded_video_count": sum(not p.selected and is_video(p.original_name) for p in photos),
             "excluded_count": len([p for p in photos if not p.selected]),
             "selected_files": [],
             "backups": {
@@ -940,12 +1022,26 @@ class BackupEngine:
         folder_name = manifest["folder_name"]
         dests = {
             "backup1": Path(self.storage.get_setting("backup1_path")) / folder_name,
-            "backup2": Path(self.storage.get_setting("backup2_path")) / folder_name,
+            "backup2": SecondCopy(Path(self.storage.get_setting("backup2_path")) / folder_name,
+                                  manifest.get("video_destination") or None),
         }
-        for d in dests.values():
-            d.mkdir(parents=True, exist_ok=True)
-
+        selected = [SourcePhoto(x["source"], x["original_name"], x["number"], True, x["size"], x["renamed"], x["sha256"]) for x in files]
+        second = dests["backup2"]
+        if second.videos:
+            # Revalidate recorded target against current protected roots.
+            # Validation is pure; do not change live settings during recovery.
+            self._validate_recorded_video_path(second.videos, folder_name, manifest["source_path"])
+            ok, msg, _ = self.preflight_path(str(second.videos.parent), total_bytes)
+            if not ok:
+                raise BackupError(f"Memories video folder unavailable: {msg}")
+        self._check_video_choice_collision(second, selected, folder_name)
+        locks = []
+        network_slot = self._acquire_network_slot(job_id, progress)
         try:
+            for d in [dests["backup1"]] + second.all_paths:
+                d.mkdir(parents=True, exist_ok=True)
+                locks.append(self._acquire_folder_lock(d, job_id))
+            self._check_video_choice_collision(second, selected, folder_name)
             for label, folder in dests.items():
                 for i, item in enumerate(files, start=1):
                     src = source_folder / item["renamed"]
@@ -954,6 +1050,8 @@ class BackupEngine:
                     self._emit(progress, stage=label, message=f"Completing {label}: {item['renamed']}", current=i, total=len(files), bytes_done=i, bytes_total=len(files), rate_bps=0)
                 self._verify_folder_count(folder, len(files))
                 manifest["backups"][label] = {"path": str(folder), "status": "verified"}
+                if label == "backup2":
+                    manifest["backups"][label]["video_path"] = str(second.videos or "")
                 self._write_manifest_copy(folder, manifest)
                 self.storage.save_manifest(job_id, manifest)
             manifest.setdefault("backups", {}).setdefault("dropbox", {"path": f"{DROPBOX_DESTINATION}/{folder_name}", "status": "pending", "uploaded": []})
@@ -971,6 +1069,10 @@ class BackupEngine:
             manifest_path = Path(row["manifest_path"]) if row else self.storage.save_manifest(job_id, manifest)
             self.storage.upsert_job(self._job_row(manifest, manifest_path, str(exc)))
             raise
+        finally:
+            for lock in reversed(locks):
+                self._release_lock(lock)
+            self._release_lock(network_slot)
 
     def delete_verified_sources(self, manifest, progress=None):
         """Compatibility guard: software never deletes or formats a source card."""
@@ -1032,6 +1134,12 @@ class BackupEngine:
 
     def _event_payload(self, manifest: dict[str, Any]) -> dict[str, Any]:
         e = manifest["event"]
+        photo_count, video_count = media_counts(manifest["selected_files"])
+        notes = e["notes"]
+        if video_count or manifest.get("excluded_video_count", 0):
+            published = manifest.get("memories_video_count", 0)
+            choice = f"{published} approved for TPS Memories; {video_count - published} backup only (MP4/MOV/M4V supported)" if manifest.get("publish_videos") else "backup only; hidden from TPS Memories"
+            notes = (notes + "\n" if notes else "") + f"Media: {photo_count} photos; {video_count} videos; {manifest.get('excluded_video_count', 0)} videos excluded. Videos: {choice}."
         return {
             "import_id": manifest["job_id"],
             "date": e["date"],
@@ -1043,10 +1151,10 @@ class BackupEngine:
             "quantity_type": "bikes" if str(e.get("event_code", "")).upper() == "ATV" else "guests",
             "number_of_bikes": e["guests"] if str(e.get("event_code", "")).upper() == "ATV" else None,
             "number_of_guests": None if str(e.get("event_code", "")).upper() == "ATV" else e["guests"],
-            "number_of_photos": len(manifest["selected_files"]),
-            "excluded_photos": manifest["excluded_count"],
+            "number_of_photos": photo_count,
+            "excluded_photos": manifest.get("excluded_photo_count", manifest["excluded_count"]),
             "issue_type": e.get("issue_type", "No issues"),
-            "notes": e["notes"],
+            "notes": notes,
             "backup_status": manifest["status"],
             "primary_status": manifest["backups"]["backup1"]["status"],
             "backup2_status": manifest["backups"]["backup2"]["status"],

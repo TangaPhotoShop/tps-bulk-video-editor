@@ -9,7 +9,7 @@ from typing import Callable, Any
 try:
     import dropbox
     from dropbox.common import PathRoot
-    from dropbox.files import FileMetadata, FolderMetadata, WriteMode
+    from dropbox.files import FileMetadata, FolderMetadata, WriteMode, UploadSessionCursor, CommitInfo
     from dropbox.oauth import DropboxOAuth2FlowNoRedirect
     from dropbox.exceptions import ApiError
 except Exception:  # pragma: no cover - build/runtime dependency guard
@@ -23,6 +23,8 @@ from .storage import Storage
 
 DROPBOX_DESTINATION = "/TPS/TOUR PHOTO BACKUPS/From TEMP CLOUD FOLDER"
 DROPBOX_BLOCK = 4 * 1024 * 1024
+UPLOAD_CHUNK = 8 * 1024 * 1024
+SIMPLE_UPLOAD_LIMIT = 8 * 1024 * 1024
 
 
 class DropboxBackupError(RuntimeError):
@@ -239,30 +241,26 @@ class DropboxBackupClient:
                 self._save_cloud_state(manifest)
                 raise DropboxUploadPaused("Dropbox upload paused and queued for next launch")
 
+            if progress:
+                progress(idx - 1, total, item["renamed"] + " — checking original")
             local_path = source_folder / item["renamed"]
             if not local_path.exists() or local_path.stat().st_size != item["size"]:
                 raise DropboxBackupError(f"Verified local source missing or wrong size: {item['renamed']}")
+            with local_path.open("rb") as verified_source:
+                if hashlib.file_digest(verified_source, "sha256").hexdigest() != item["sha256"]:
+                    raise DropboxBackupError(f"Local original changed since verification: {item['renamed']}")
             dbx_hash = dropbox_content_hash(local_path)
             remote_path = f"{remote_folder}/{item['renamed']}"
             meta = self._remote_metadata(dbx, remote_path)
             if isinstance(meta, FileMetadata) and meta.size == item["size"] and meta.content_hash == dbx_hash:
                 uploaded.add(item["renamed"])
             else:
-                # JPEGs are comfortably below the simple-upload API limit in normal TPS use.
-                # auto_content_hash=True means Dropbox also validates the content hash in transit.
-                with local_path.open("rb") as f:
-                    payload = f.read()
-                meta = dbx.files_upload(
-                    payload,
-                    remote_path,
-                    mode=WriteMode.overwrite,
-                    autorename=False,
-                    mute=True,
-                    strict_conflict=False,
-                )
+                meta = self._upload_file(dbx, local_path, remote_path, item, dbx_hash, manifest, stop_event,
+                    (lambda sent: progress(idx - 1, total, f"{item['renamed']} — {sent * 100 // max(1, item['size'])}%")) if progress else None)
                 if not isinstance(meta, FileMetadata) or meta.size != item["size"] or meta.content_hash != dbx_hash:
                     raise DropboxBackupError(f"Dropbox verification failed: {item['renamed']}")
                 uploaded.add(item["renamed"])
+            cloud.setdefault("sessions", {}).pop(item["renamed"], None)
             cloud["uploaded"] = sorted(uploaded)
             self._save_cloud_state(manifest)
             if progress:
@@ -281,6 +279,75 @@ class DropboxBackupClient:
         manifest["status"] = f"{protected_status}_dropbox_verified"
         self._save_cloud_state(manifest)
         return manifest
+
+    def _upload_file(self, dbx, local_path, remote_path, item, content_hash, manifest, stop_event=None, chunk_progress=None):
+        """Bounded-memory uploads, with a durable cursor after each video chunk."""
+        if item["size"] <= SIMPLE_UPLOAD_LIMIT:
+            with local_path.open("rb") as handle:
+                payload = handle.read(SIMPLE_UPLOAD_LIMIT + 1)
+            if len(payload) != item["size"]:
+                raise DropboxBackupError("Upload source changed size")
+            return dbx.files_upload(payload, remote_path, mode=WriteMode.overwrite,
+                                    autorename=False, mute=True, strict_conflict=False)
+        sessions = manifest["backups"]["dropbox"].setdefault("sessions", {})
+        key = item["renamed"]
+        state = sessions.get(key)
+        if state and (state.get("content_hash") != content_hash or state.get("size") != item["size"]):
+            state = None
+        failures = 0
+        with local_path.open("rb") as handle:
+            while True:
+                if stop_event is not None and stop_event.is_set():
+                    self.pause_job(manifest["job_id"], "Video upload paused; progress saved for next launch")
+                    raise DropboxUploadPaused("Video upload paused and queued for next launch")
+                if state is None:
+                    handle.seek(0)
+                    chunk = handle.read(UPLOAD_CHUNK)
+                    started = dbx.files_upload_session_start(chunk, close=False)
+                    state = {"session_id": started.session_id, "offset": len(chunk),
+                             "size": item["size"], "content_hash": content_hash}
+                    sessions[key] = state
+                    self._save_cloud_state(manifest)
+                    if chunk_progress: chunk_progress(state["offset"])
+                    continue
+                offset = int(state["offset"])
+                if not 0 <= offset <= item["size"]:
+                    raise DropboxBackupError("Invalid saved video upload offset")
+                handle.seek(offset)
+                chunk = handle.read(min(UPLOAD_CHUNK, item["size"] - offset))
+                if len(chunk) != min(UPLOAD_CHUNK, item["size"] - offset):
+                    raise DropboxBackupError("Upload source changed during video upload")
+                cursor = UploadSessionCursor(session_id=state["session_id"], offset=offset)
+                try:
+                    if offset + len(chunk) == item["size"]:
+                        commit = CommitInfo(path=remote_path, mode=WriteMode.overwrite,
+                                            autorename=False, mute=True, strict_conflict=False)
+                        return dbx.files_upload_session_finish(chunk, cursor, commit)
+                    dbx.files_upload_session_append_v2(chunk, cursor)
+                    state["offset"] = offset + len(chunk)
+                    self._save_cloud_state(manifest)
+                    if chunk_progress: chunk_progress(state["offset"])
+                except ApiError as exc:
+                    failures += 1
+                    if failures > 3:
+                        raise
+                    error = exc.error
+                    if hasattr(error, "is_lookup_failed") and error.is_lookup_failed():
+                        error = error.get_lookup_failed()
+                    if hasattr(error, "is_incorrect_offset") and error.is_incorrect_offset():
+                        # Previous request may have arrived even if its reply was lost.
+                        state["offset"] = error.get_incorrect_offset().correct_offset
+                        self._save_cloud_state(manifest)
+                        continue
+                    if ((hasattr(error, "is_not_found") and error.is_not_found()) or
+                            (hasattr(error, "is_closed") and error.is_closed())):
+                        # Expired sessions restart safely; completed remote files are
+                        # checked by content hash before this method is called.
+                        sessions.pop(key, None)
+                        state = None
+                        self._save_cloud_state(manifest)
+                        continue
+                    raise
 
     def _save_cloud_state(self, manifest: dict[str, Any], error: str | None = None) -> None:
         job_id = manifest["job_id"]

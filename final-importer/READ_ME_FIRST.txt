@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.3
+TPS PHOTO IMPORT & BACKUP v1.4.4
 
 1. Close the existing TPS Photo Import & Backup program.
 2. Run this installer. Open TPS Photo Import & Backup normally.
@@ -18,6 +18,34 @@ The Memories application is maintained in its own project; it is not replaced
 by this importer installer. This app retains its existing backup/naming rules,
 Event Log reporting, Dropbox connection and temporary safety-cache management.
 
+VIDEO IMPORT - ASK ON EACH IMPORT
+Camera MP4, MOV, M4V, AVI, MTS and M2TS files appear beside JPEGs in the card list.
+Select what to import. When selected videos are present, TPS asks:
+  Show these videos in TPS Memories?
+  Yes: back up; the second copy of MP4/MOV/M4V goes to the finished-video folder.
+  No: back up privately; no videos go into the Memories source.
+The answer is only for that import; the next import asks again (default No).
+AVI/MTS/M2TS are backed up privately without conversion. Their format is retained.
+Memories 0.8.9 recognises ATV, Desert, Dolphin, Sunset and Whale event folders;
+Group/Other video imports currently need No until Memories supports those folders.
+
+ONE-TIME VIDEO FOLDER CONNECTION
+In TPS Importer Admin choose the existing TPS Memories finished-video folder
+(default Z:\TPS MEMORIES READY\VIDEOS). It must be separate from original,
+working-photo and private-video backup locations. In Memories Admin set the video
+source to that SAME folder. Tick: Automatically include finished videos without
+a publication marker. This is off by default in Memories 0.8.9.
+This installer does not change Memories settings on another computer.
+Memories picks up approved clips after its normal file-stability check (about a
+minute); its own FFmpeg preview tools must be installed. No routine reimport step.
+
+Each imported media file has three retained destinations: protected original,
+second copy (private OR finished-video, never both), and Dropbox original backup.
+Temporary safety-cache retention remains in Admin. Dropbox videos use chunked,
+resumable uploads with content-hash verification, including files above 150 MB.
+Event Log guest/bike fields and photo counts stay accurate. Video counts and the
+Memories choice are sent in Event Log notes; no new server-side video chart is added.
+
 SOFTWARE UPDATES - MANUAL INSTALL ONLY
 Admin > Shared update folder normally uses Z:\TPS PHOTO IMPORT UPDATES.
 Choose the correct shared folder once if your shop uses another location.
@@ -29,10 +57,10 @@ Photos, import records and saved settings are not removed by the updater.
 FOR THE MANAGER PUBLISHING AN UPDATE
 The installed Update_Publishing folder contains:
   TPS.Photo.Import.latest.json
-  TPS.Photo.Import.Update.1.4.3.zip
+  TPS.Photo.Import.Update.1.4.4.zip
 Copy the ZIP to the shared update folder first, then replace the JSON notice last.
 The other PCs are notified when a genuinely newer version is published there.
-A v1.4.3 PC correctly reports Up to date when the notice also says v1.4.3.
+A v1.4.4 PC correctly reports Up to date when the notice also says v1.4.4.
 Future releases supply their own matching publication files. Never edit a release's
 version number by hand to force installation; package checks must match.
 

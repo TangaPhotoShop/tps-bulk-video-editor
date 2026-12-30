@@ -21,6 +21,7 @@ except Exception:  # pragma: no cover
     ImageTk = None
     ImageOps = None
 
+from .media import PHOTO_SUFFIXES, VIDEO_SUFFIXES, MEDIA_SUFFIXES, MEMORIES_VIDEO_SUFFIXES, is_video, media_counts
 from .backup_engine import (
     BackupEngine,
     BackupError,
@@ -110,19 +111,12 @@ def windows_volume_serial(root: str) -> str:
 
 
 def windows_camera_sd_candidates() -> dict[str, str]:
-    """Conservative camera-card detection: removable + DCIM + at least one JPEG under DCIM."""
+    """Detect removable camera cards with photos or video in camera directories."""
     candidates: dict[str, str] = {}
     for root in windows_removable_drives():
         try:
-            dcim = Path(root) / "DCIM"
-            if not dcim.is_dir():
-                continue
-            has_jpeg = False
-            for p in dcim.rglob("*"):
-                if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}:
-                    has_jpeg = True
-                    break
-            if not has_jpeg:
+            camera_roots = [Path(root) / name for name in ("DCIM", "PRIVATE", "MP_ROOT", "VIDEO", "MOVIE")]
+            if not any(d.is_dir() and any(p.is_file() and p.suffix.lower() in MEDIA_SUFFIXES for p in d.rglob("*")) for d in camera_roots):
                 continue
             candidates[windows_volume_serial(root)] = root
         except Exception:
@@ -756,7 +750,7 @@ class TPSApp(UpdateControls, tk.Tk):
                     self.source_var.set(root)
                     self.scan_source()
                     if getattr(self, "photos", None):
-                        self.set_banner(f"SD card detected automatically on {root} — {len(self.photos)} JPEGs found.", GREEN)
+                        self.set_banner(f"SD card detected automatically on {root} — {len(self.photos)} photos/videos found.", GREEN)
                 elif len(roots) > 1:
                     self.set_banner("Multiple new camera SD cards detected — choose the source card manually.", ORANGE)
         except Exception:
@@ -775,7 +769,7 @@ class TPSApp(UpdateControls, tk.Tk):
         src = self.source_var.get().strip()
         if not src:
             return
-        self.set_banner("Scanning source for JPEG files…", BLUE)
+        self.set_banner("Scanning source for photos and videos…", BLUE)
         try:
             photos = discover_photos(src)
             self.photos: list[SourcePhoto] = photos
@@ -784,9 +778,9 @@ class TPSApp(UpdateControls, tk.Tk):
             self.rebuild_photo_tree()
             self.start_thumbnail_generation()
             if photos:
-                self.set_banner(f"{len(photos)} JPEGs found. Review selections before backup.", GREEN)
+                self.set_banner(f"{sum(not is_video(p.original_name) for p in photos)} photos and {sum(is_video(p.original_name) for p in photos)} videos found. Review selections before backup.", GREEN)
             else:
-                self.set_banner("No JPEG files found in this source.", ORANGE)
+                self.set_banner("No supported photos or videos found in this source.", ORANGE)
         except Exception as exc:
             messagebox.showerror("Scan failed", str(exc), parent=self)
             self.set_banner("Could not scan the selected source.", RED)
@@ -810,7 +804,7 @@ class TPSApp(UpdateControls, tk.Tk):
             return
         generation = self.thumbnail_generation
         photos = list(getattr(self, "photos", []))
-        missing = [(i, p.path) for i, p in enumerate(photos) if p.path not in self.thumbnail_images]
+        missing = [(i, p.path) for i, p in enumerate(photos) if not is_video(p.original_name) and p.path not in self.thumbnail_images]
         if not missing:
             return
 
@@ -856,7 +850,7 @@ class TPSApp(UpdateControls, tk.Tk):
         photos = getattr(self, "photos", [])
         selected = [p for p in photos if p.selected]
         b = sum(p.size for p in selected)
-        self.photo_summary.configure(text=f"{len(selected)} selected • {len(photos)-len(selected)} excluded • {human_bytes(b)}")
+        self.photo_summary.configure(text=f"{sum(not is_video(p.original_name) for p in selected)} photos + {sum(is_video(p.original_name) for p in selected)} videos selected • {len(photos)-len(selected)} excluded • {human_bytes(b)}")
 
     def toggle_row(self, event=None):
         item = self.photo_tree.identify_row(event.y) if event else ""
@@ -929,6 +923,9 @@ class TPSApp(UpdateControls, tk.Tk):
         if not self.preview_photo_path:
             canvas.create_text(width // 2, height // 2, text="Select a photo to preview", fill="#9AA7AC", font=("Segoe UI", 10))
             return
+        if is_video(self.preview_photo_path):
+            canvas.create_text(width // 2, height // 2, text="VIDEO\n" + Path(self.preview_photo_path).name + "\nCopied and verified without conversion", fill="#9AA7AC", font=("Segoe UI", 12), justify="center", width=max(100, width - 30))
+            return
         if not Image or not ImageTk:
             canvas.create_text(width // 2, height // 2, text="Preview requires Pillow", fill="#9AA7AC", font=("Segoe UI", 10))
             return
@@ -956,7 +953,7 @@ class TPSApp(UpdateControls, tk.Tk):
         if not getattr(self, "photos", None):
             return "Select and scan an SD card/source first."
         if not any(p.selected for p in self.photos):
-            return "Select at least one JPEG to import."
+            return "Select at least one photo or video to import."
         if not self.photographer_var.get() or not self.initials_var.get():
             return "Choose a photographer."
         if not self.event_var.get():
@@ -1013,8 +1010,9 @@ class TPSApp(UpdateControls, tk.Tk):
             f"{quantity_label}: {quantity_value}\n"
             f"Issue: {issue}\n"
             f"Issue / notes: {notes}\n\n"
-            f"Photos selected: {len(selected)}\n"
-            f"Photos excluded: {excluded}\n"
+            f"Photos selected: {sum(not is_video(p.original_name) for p in selected)}\n"
+            f"Videos selected: {sum(is_video(p.original_name) for p in selected)}\n"
+            f"Files excluded: {excluded}\n"
             "SD card: kept unchanged. Clear manually in the camera.\n\n"
             "Proceed with BACK UP & COMPLETE using these details?"
         )
@@ -1136,6 +1134,15 @@ class TPSApp(UpdateControls, tk.Tk):
             # then checks/queues for shared network storage without blocking the UI.
 
         spec = self.build_spec()
+        if any(p.selected and is_video(p.original_name) for p in spec.photos):
+            spec.publish_videos = self.ask_video_publication(spec.photos)
+            if spec.publish_videos:
+                try:
+                    folder_name, named = self.engine._build_names(spec)
+                    self.engine._video_destination(folder_name, True, [p for p in named if p.selected], spec.source_path)
+                except BackupError as exc:
+                    messagebox.showwarning("Memories video folder", str(exc), parent=self)
+                    return
         self.set_busy(True)
         self.progress["value"] = 0
         self.progress_text.configure(text="Starting…")
@@ -1154,6 +1161,18 @@ class TPSApp(UpdateControls, tk.Tk):
                 windows_keep_awake(False)
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def ask_video_publication(self, photos):
+        selected = [p for p in photos if p.selected and is_video(p.original_name)]
+        unsupported = sum(Path(p.original_name).suffix.lower() not in MEMORIES_VIDEO_SUFFIXES for p in selected)
+        extra = (f"\n\n{unsupported} clip(s) are AVI/MTS/M2TS. These are backed up only; Memories needs MP4, MOV or M4V." if unsupported else "")
+        return messagebox.askyesno(
+            "Show videos in TPS Memories?",
+            f"{len(selected)} video clip(s) selected.\n\nShow these videos in TPS Memories?\n\n"
+            "Yes — back up and make MP4/MOV/M4V clips available in Memories.\n"
+            "No — back up privately; keep videos out of Memories.\n\n"
+            "This choice applies to this import only. The SD card is always kept." + extra,
+            parent=self, icon="question", default="no")
 
     def set_busy(self, busy: bool):
         self.backup_in_progress = busy
@@ -1394,7 +1413,7 @@ class TPSApp(UpdateControls, tk.Tk):
             self.set_banner("Emergency backup verified — the normal 2 network backups are still pending. DO NOT clear the SD card.", ORANGE)
             messagebox.showinfo(
                 "Emergency backup complete",
-                f"{len(manifest['selected_files'])} photos were copied and verified to emergency storage.\n\n"
+                f"{len(manifest['selected_files'])} files were copied and verified to emergency storage.\n\n"
                 "The two normal network backups are still required.\nThe SD card has NOT been deleted.",
                 parent=self,
             )
@@ -1416,11 +1435,14 @@ class TPSApp(UpdateControls, tk.Tk):
         else:
             cloud_note = "Dropbox is not connected; the cloud copy remains queued."
 
+        video_note = ""
+        if manifest.get("video_count"):
+            video_note = "\nVideos: " + (f"{manifest.get('memories_video_count', 0)} approved clips saved to the Memories video folder; other formats backed up privately." if manifest.get("publish_videos") else "backup only; kept out of Memories.")
         messagebox.showinfo(
             "Backup complete — SD retained",
-            f"{selected_n} photos are verified in the local safety cache, Backup 1 and Backup 2.\n"
+            f"{selected_n} files (photos/videos) are verified in the local safety cache, Backup 1 and Backup 2.\n"
             f"{excluded_n} excluded file(s) were not imported.\n\n"
-            f"The SD card originals were retained.\n{cloud_note}",
+            f"The SD card originals were retained.\n{cloud_note}{video_note}",
             parent=self,
         )
 
@@ -1517,7 +1539,7 @@ class TPSApp(UpdateControls, tk.Tk):
             "date": ("Date / time", 150),
             "event": ("Event", 180),
             "photographer": ("Photographer", 150),
-            "photos": ("Photos", 80),
+            "photos": ("Files", 80),
             "status": ("Verified backups", 190),
             "dropbox": ("Dropbox", 125),
             "eventlog": ("Event Log", 120),
@@ -1771,7 +1793,8 @@ class TPSApp(UpdateControls, tk.Tk):
         for r, (key, label) in enumerate([
             ("safety_cache_path", "Local Safety Cache — fixed drive on THIS computer"),
             ("backup1_path", "Backup 1 — shared/network copy"),
-            ("backup2_path", "Backup 2 — shared/network copy"),
+            ("backup2_path", "Backup 2 — working photos / private video backup"),
+            ("memories_videos_path", "TPS Memories — finished videos (Yes imports only)"),
             ("emergency_path", "Emergency local backup"),
         ], start=1):
             tk.Label(paths, text=label, bg=CARD, fg=INK, font=("Segoe UI Semibold", 9)).grid(row=r, column=0, sticky="w", padx=16, pady=7)
@@ -1779,6 +1802,8 @@ class TPSApp(UpdateControls, tk.Tk):
             self.admin_path_vars[key] = var
             ttk.Entry(paths, textvariable=var).grid(row=r, column=1, sticky="ew", padx=8, pady=7)
             ttk.Button(paths, text="Browse", style="Secondary.TButton", command=lambda v=var: self.admin_browse(v)).grid(row=r, column=2, padx=(0,16), pady=7)
+
+        tk.Label(paths, text="Set the same video source in Memories Admin and enable finished-file pickup once. No = private backup only. No Lightroom plug-in.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=760, justify="left").grid(row=6, column=0, columnspan=3, sticky="w", padx=16, pady=(3,12))
 
         cloud = tk.Frame(inner, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         cloud.grid(row=1, column=0, sticky="ew", pady=(0, 12))

@@ -29,6 +29,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "updates_notify": True,
     "backup1_path": "",
     "backup2_path": "",
+    "memories_videos_path": r"Z:\TPS MEMORIES READY\VIDEOS",
     "safety_cache_path": str(Path.home() / "TPS PHOTO SAFETY CACHE"),
     "safety_cache_retention_days": 7,
     "network_concurrency_limit": 2,
