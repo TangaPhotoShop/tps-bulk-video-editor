@@ -46,6 +46,10 @@ def packaged_self_test() -> int:
 
 
 if __name__ == "__main__":
+    if "--folder-self-test" in sys.argv:
+        from tps_backup.folder_self_test import run
+        run()
+        raise SystemExit(0)
     if "--online-self-test" in sys.argv:
         from tps_backup.online_updates import read_feed
         from tps_backup import __version__, BUILD_NUMBER
@@ -152,6 +156,8 @@ if __name__ == "__main__":
         assert app.admin_retention_vars["originals_retention_days"].get() == 0
         assert app.admin_retention_vars["working_retention_days"].get() == 0
         assert app.saved_folder_buttons["backup1"].instate(["disabled"])
+        assert app.saved_folder_buttons["backup1"].cget("text") == "Show Lightroom folder"
+        assert app.history_folder_buttons["backup1"].instate(["disabled"])
         done = {"job_id":"GUI-COMPLETED","folder_name":"COMPLETED-EVENT", "status":"verified_safety_plus_2_network_dropbox_pending", "final_verified_at":"2026-12-30T12:00:00", "photo_count":2,"video_count":1,"memories_video_count":1,"publish_videos":True,"excluded_count":0,"selected_files":[{}, {}, {}],"backups":{
             "local_cache":{"path":ui_test_root + "/cache","status":"verified"},
             "backup1":{"path":ui_test_root + "/originals","status":"verified"},
@@ -163,12 +169,30 @@ if __name__ == "__main__":
             upload.assert_called_once_with("GUI-COMPLETED")
         assert app.sd_removal_ready_job == "GUI-COMPLETED"
         assert app.saved_folder_buttons["backup1"].instate(["!disabled"])
+        # Button reveals the exact saved event folder, without opening its contents.
+        lightroom_path = Path(done['backups']['backup1']['path'])
+        lightroom_path.mkdir(parents=True, exist_ok=True)
+        with patch('tps_backup.ui.threading.Thread') as thread, patch('tps_backup.ui.reveal_folder_in_parent') as reveal:
+            app.open_saved_folder('backup1')
+            thread.call_args.kwargs['target']()
+            reveal.assert_called_once_with(lightroom_path)
+        import copy
+        partial = copy.deepcopy(done); partial.pop('final_verified_at')
+        app.last_completed_manifest = partial; app.refresh_saved_folder_buttons()
+        assert app.saved_folder_buttons['backup1'].instate(['disabled'])
+        app.last_completed_manifest = done; app.refresh_saved_folder_buttons()
+        app.set_busy(True)
+        assert app.last_completed_manifest is None
+        assert app.saved_folder_buttons['backup1'].instate(['disabled'])
+        app.set_busy(False)
+        app.last_completed_manifest = done; app.refresh_saved_folder_buttons()
         assert app.saved_folder_buttons["backup2"].instate(["!disabled"])
         assert app.saved_folder_buttons["videos"].instate(["!disabled"])
         with patch("tps_backup.ui.messagebox.showwarning") as popup:
             app.handle_done(done, True)
             assert "Keep the SD card" in popup.call_args.args[0]
         assert app.sd_removal_ready_job is None
+        assert app.saved_folder_buttons["backup1"].instate(["disabled"])
         assert not hasattr(app,"delete_var") and not hasattr(app,"admin_delete_default_var")
         widgets=[]
         def collect(widget):
@@ -180,7 +204,7 @@ if __name__ == "__main__":
         app.closing=True;app.destroy()
         if app.installer_close_window:
             app.installer_close_window.close()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; online source with no shared-folder or publishing controls; daily status; keep-event control; safe SD-removal popup; saved-folder buttons; retention controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; online source with no shared-folder or publishing controls; daily status; keep-event control; safe SD-removal popup; Show Lightroom folder gated by final verification and cleared for next import; parent-folder selection; saved-folder buttons; retention controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:

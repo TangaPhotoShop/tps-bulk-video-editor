@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.9
+TPS PHOTO IMPORT & BACKUP v1.4.10
 
 1. Finish any imports and uploads before installing.
 2. Run this installer. Idle TPS v1.4.6+ windows close automatically.
@@ -17,7 +17,12 @@ safe to eject and remove the SD card. Dropbox reads saved copies, not the card.
 Keep TPS open until uploads finish. Emergency/incomplete jobs do not get this notice.
 
 SAVED FOLDER BUTTONS
-Lightroom source (originals) opens the recorded Backup 1 folder. Use Lightroom Add.
+Show Lightroom folder opens the PARENT and selects the recorded Backup 1 event
+folder. It does not open its files or launch Lightroom. Import that folder with
+Lightroom Add. The button enables only after final verified import completion,
+without waiting for Dropbox. It clears when the next import starts. Interrupted,
+failed and emergency-only jobs cannot enable it. The same button in Backup History
+works for a selected fully verified job. No storage paths or filenames change.
 Working / Memories opens the recorded Backup 2 photo folder: export finished JPEGs
 here with matching filenames, replacing prior working exports. Open videos finds
 the recorded second video copy. Approved videos currently use the separate Memories
@@ -115,11 +120,12 @@ for rollback. Photos, import records and settings are kept. Offline checks say
 unavailable; they do not claim Up to date. Normal importing works offline.
 
 FIRST ONLINE UPGRADE
-Install v1.4.9 once on each older PC because the old app only knows shared folders.
+Install the current installer once on PCs older than v1.4.9; those old apps only
+know shared folders. PCs on v1.4.9 or later can use Admin > Install update.
 No uninstall is needed. Finish work before running the installer. After this one
 upgrade, each PC finds future releases online. An idle supported app can close
 safely for installation; busy apps are never forcibly terminated.
-A PC running v1.4.9 correctly says Up to date while 1.4.9 is the latest release.
+A PC running v1.4.10 says Up to date while 1.4.10 is the latest release.
 
 Source and automated validation details are in the installed Support folder.
 Existing development builds may have separate settings directories. This installer

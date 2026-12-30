@@ -40,7 +40,7 @@ class Publishing(unittest.TestCase):
         with self.assertRaises(UpdateError): publish_release(self.ready, self.share)
         self.assertFalse((self.share / FEED_NAME).exists())
     def test_newer_feed_and_other_publisher_lock_are_preserved(self):
-        self.share.mkdir(); newer = dict(self.notice, build=BUILD_NUMBER+1, version='1.4.10')
+        self.share.mkdir(); newer = dict(self.notice, build=BUILD_NUMBER+1, version='1.4.11')
         atomic_json(self.share / FEED_NAME, newer); before = (self.share / FEED_NAME).read_bytes()
         with self.assertRaises(UpdateError): publish_release(self.ready, self.share)
         self.assertEqual((self.share / FEED_NAME).read_bytes(), before)

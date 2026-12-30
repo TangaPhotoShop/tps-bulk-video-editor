@@ -1,7 +1,18 @@
-TPS PHOTO IMPORT & BACKUP v1.4.9
+TPS PHOTO IMPORT & BACKUP v1.4.10
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
+
+v1.4.10: Show Lightroom folder reveals the original/reference event folder in its
+parent using Windows SHOpenFolderAndSelectItems with a full item PIDL and cidl=0.
+The eligibility gate requires final_verified_at, completed job status, nonempty
+matching file counts and verified Backup 1. It uses recorded paths, clears the
+previous job when a new import starts, and refuses partial/emergency jobs. Cache
+release and background Dropbox do not prevent access to verified originals.
+History has the same gate. The button never creates folders, edits media or
+changes Lightroom catalogues. Compiled UI checks cover readiness, parent reveal,
+failed-job suppression and reset. A real Windows native-API smoke check uses a
+Unicode/space/comma folder path and verifies media remains unchanged.
 
 v1.4.9 replaces shared-folder Admin controls with online update checks.
 A compiled-in HTTPS Railway origin uses separate read-only download access.

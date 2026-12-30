@@ -25,7 +25,7 @@ class OnlineTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);out=io.BytesIO()
         with zipfile.ZipFile(out,'w') as z:z.writestr(m.APP_EXE,pe())
         self.package=out.getvalue()
-        self.feed={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':'stable','version':'1.4.10','build':10410,'file':'TPS.Photo.Import.Update.1.4.10.zip','bytes':len(self.package),'sha256':hashlib.sha256(self.package).hexdigest(),'notes':'Reviewed release'}
+        self.feed={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':'stable','version':'1.4.11','build':10411,'file':'TPS.Photo.Import.Update.1.4.11.zip','bytes':len(self.package),'sha256':hashlib.sha256(self.package).hexdigest(),'notes':'Reviewed release'}
     def tearDown(self):self.temp.cleanup()
     def reply(self):return Reply(json.dumps(self.feed).encode())
     def test_check_only_downloads_small_manifest(self):

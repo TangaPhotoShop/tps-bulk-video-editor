@@ -18,7 +18,7 @@ class UpdateTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);self.share=self.root/'share';self.share.mkdir();self.state=self.root/'state';self.state.mkdir()
         self.package=self.share/'release.zip'
         with zipfile.ZipFile(self.package,'w') as z:z.writestr(u.APP_EXE,fake_pe(b'new'));z.writestr('RELEASE_NOTES.txt','Test')
-        self.feed={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':'stable','build':u.BUILD_NUMBER+1,'version':'1.4.10','file':self.package.name,'bytes':self.package.stat().st_size,'sha256':u.digest(self.package),'notes':'Manual install only'}
+        self.feed={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':'stable','build':u.BUILD_NUMBER+1,'version':'1.4.11','file':self.package.name,'bytes':self.package.stat().st_size,'sha256':u.digest(self.package),'notes':'Manual install only'}
         self.write_feed()
     def tearDown(self):self.temp.cleanup()
     def write_feed(self):(self.share/u.FEED_NAME).write_text(json.dumps(self.feed))
@@ -37,7 +37,7 @@ class UpdateTests(unittest.TestCase):
         self.feed['sha256']='0'*64;self.write_feed()
         with self.assertRaises(u.UpdateError):self.stage()
     def test_changed_notice_needs_new_staff_review(self):
-        first=u.read_feed(self.share);self.feed['build']=u.BUILD_NUMBER+2;self.feed['version']='1.4.11';self.write_feed()
+        first=u.read_feed(self.share);self.feed['build']=u.BUILD_NUMBER+2;self.feed['version']='1.4.12';self.write_feed()
         with self.assertRaises(u.UpdateError):u.stage_update(first,self.state)
     def test_malicious_archive_rejected(self):
         with zipfile.ZipFile(self.package,'w') as z:z.writestr('../photo.JPG',b'wrong');z.writestr(u.APP_EXE,fake_pe(b'new'))

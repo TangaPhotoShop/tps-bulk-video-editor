@@ -21,7 +21,8 @@ except Exception:  # pragma: no cover
     ImageTk = None
     ImageOps = None
 
-from .completion import card_removal_ready, saved_folders
+from .completion import card_removal_ready, saved_folders, lightroom_source_folder
+from .folder_reveal import reveal_folder_in_parent
 from .media import PHOTO_SUFFIXES, VIDEO_SUFFIXES, MEDIA_SUFFIXES, MEMORIES_VIDEO_SUFFIXES, is_video, media_counts
 from .backup_engine import (
     BackupEngine,
@@ -585,10 +586,10 @@ class TPSApp(UpdateControls, tk.Tk):
         saved = tk.Frame(photos_card, bg=CARD)
         saved.grid(row=5, column=0, sticky="ew", padx=16, pady=(0, 10))
         for col in range(3): saved.grid_columnconfigure(col, weight=2 if col == 0 else 1)
-        self.saved_job_label = tk.Label(saved, text="Saved folders become available after a verified import.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left", wraplength=430)
+        self.saved_job_label = tk.Label(saved, text="Show Lightroom folder becomes available after all files are copied and verified.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left", wraplength=430)
         self.saved_job_label.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
         self.saved_folder_buttons = {}
-        for col, (key, label) in enumerate((("backup1", "Lightroom source (originals)"), ("backup2", "Working / Memories"), ("videos", "Open videos"))):
+        for col, (key, label) in enumerate((("backup1", "Show Lightroom folder"), ("backup2", "Working / Memories"), ("videos", "Open videos"))):
             button = ttk.Button(saved, text=label, style="FolderLink.TButton", command=lambda k=key: self.open_saved_folder(k))
             button.grid(row=1, column=col, sticky="ew", padx=(0 if col == 0 else 4, 0))
             button.state(["disabled"])
@@ -1245,6 +1246,8 @@ class TPSApp(UpdateControls, tk.Tk):
     def set_busy(self, busy: bool):
         if busy:
             self.sd_removal_ready_job = None
+            self.last_completed_manifest = None
+            self.refresh_saved_folder_buttons()
         self.backup_in_progress = busy
         if busy:
             self.backup_btn.state(["disabled"])
@@ -1492,7 +1495,7 @@ class TPSApp(UpdateControls, tk.Tk):
     def handle_done(self, manifest: dict, emergency: bool):
         self.set_busy(False)
         self.sd_removal_ready_job = None
-        self.last_completed_manifest = manifest
+        self.last_completed_manifest = None if emergency else manifest
         self.refresh_saved_folder_buttons()
         if emergency:
             self.progress["value"] = 100
@@ -1530,20 +1533,25 @@ class TPSApp(UpdateControls, tk.Tk):
             f"{cloud_note}\n\n"
             f"{excluded_n} excluded file(s) were not backed up and remain on the card.\n"
             "The software has not deleted or formatted anything on the card.\n\n"
-            "Lightroom source opens the main originals (Copy 1): use Add in Lightroom.\n"
+            "Show Lightroom folder highlights the new event folder in its parent folder.\n"
+            "Import those originals into Lightroom using Add.\n"
             "Export finished edits to Working / Memories (Copy 2), replacing previous exports."
             + video_note, parent=self)
 
     def refresh_saved_folder_buttons(self):
         locations = saved_folders(self.last_completed_manifest)
+        locations["backup1"] = lightroom_source_folder(self.last_completed_manifest)
         for key, button in getattr(self, "saved_folder_buttons", {}).items():
             button.state(["!disabled"] if locations.get(key) else ["disabled"])
         if self.last_completed_manifest:
-            self.saved_job_label.configure(text="Last saved: " + self.last_completed_manifest.get("folder_name", ""))
+            prefix = "Ready for Lightroom: " if locations.get("backup1") else "Verification incomplete: "
+            self.saved_job_label.configure(text=prefix + self.last_completed_manifest.get("folder_name", ""))
+        else:
+            self.saved_job_label.configure(text="Show Lightroom folder becomes available after all files are copied and verified.")
 
     def open_saved_folder(self, key, manifest=None):
-        manifest = manifest or self.last_completed_manifest
-        path = saved_folders(manifest).get(key)
+        manifest = self.last_completed_manifest if manifest is None else manifest
+        path = lightroom_source_folder(manifest) if key == "backup1" else saved_folders(manifest).get(key)
         if not path:
             messagebox.showinfo("Saved folder", "No verified saved folder is available for this choice yet.", parent=self)
             return
@@ -1552,7 +1560,8 @@ class TPSApp(UpdateControls, tk.Tk):
                 folder = Path(path)
                 if not folder.is_dir():
                     raise OSError("Saved folder is not currently reachable: " + str(folder))
-                if os.name == "nt": os.startfile(str(folder))
+                if key == "backup1": reveal_folder_in_parent(folder)
+                elif os.name == "nt": os.startfile(str(folder))
                 else: raise OSError("Open this saved folder in your file manager: " + str(folder))
             except Exception as exc:
                 self.msg_queue.put(("open_folder_error", str(exc)))
@@ -1669,8 +1678,12 @@ class TPSApp(UpdateControls, tk.Tk):
         self.history_tree.configure(yscrollcommand=history_scroll.set)
         links = tk.Frame(card, bg=CARD)
         links.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 12))
-        for key, label in (("backup1", "Lightroom source (selected job)"), ("backup2", "Working / Memories"), ("videos", "Open videos")):
-            ttk.Button(links, text=label, style="FolderLink.TButton", command=lambda k=key: self.open_selected_saved_folder(k)).pack(side="left", padx=(0,6))
+        self.history_folder_buttons = {}
+        for key, label in (("backup1", "Show Lightroom folder"), ("backup2", "Working / Memories"), ("videos", "Open videos")):
+            button = ttk.Button(links, text=label, style="FolderLink.TButton", command=lambda k=key: self.open_selected_saved_folder(k))
+            button.pack(side="left", padx=(0,6))
+            self.history_folder_buttons[key] = button
+            if key == "backup1": button.state(["disabled"])
 
         self.keep_event_var = tk.BooleanVar(value=False)
         self.keep_event_button = ttk.Checkbutton(links, text="Keep this event", variable=self.keep_event_var, command=self.toggle_keep_event)
@@ -1825,6 +1838,9 @@ class TPSApp(UpdateControls, tk.Tk):
         selected = self.history_tree.selection()
         self.keep_event_button.state(["!disabled"] if selected and not self.keep_busy and not self.cleanup_busy else ["disabled"])
         self.keep_event_var.set(bool(selected and selected[0] in self.storage.get_setting("kept_jobs", [])))
+        if hasattr(self, "history_folder_buttons"):
+            manifest = self.storage.load_manifest(selected[0]) if selected else None
+            self.history_folder_buttons["backup1"].state(["!disabled"] if lightroom_source_folder(manifest) else ["disabled"])
 
     def toggle_keep_event(self):
         selected = self.history_tree.selection()

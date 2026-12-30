@@ -34,3 +34,19 @@ def saved_folders(manifest):
     elif second.get('status') == 'verified' and (manifest or {}).get('video_count'):
         result['videos'] = second.get('path', '')
     return result
+
+
+def lightroom_source_folder(manifest):
+    """Only a fully completed import can expose its recorded Lightroom source."""
+    m = manifest or {}
+    if not m.get('final_verified_at') or not str(m.get('status', '')).startswith('verified_safety_plus_2_network'):
+        return None
+    files = m.get('selected_files', [])
+    try:
+        count = int(m.get('photo_count', 0)) + int(m.get('video_count', 0))
+    except (TypeError, ValueError):
+        return None
+    if not files or count != len(files):
+        return None
+    # Cache release or later working-copy expiry does not invalidate originals.
+    return saved_folders(m).get('backup1')
