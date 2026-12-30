@@ -1,15 +1,22 @@
-TPS PHOTO IMPORT & BACKUP v1.4.5
+TPS PHOTO IMPORT & BACKUP v1.4.6
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
 
-v1.4.5 adds a prominent file-count strip above the file list: Total, Selected and
-Excluded. A separate line shows photo/video selected totals and selected bytes.
-The strip wraps with the panel width rather than competing with the heading.
-Counts refresh after scan, toggles, all/none, inversion, exclusions, ranges and reset.
-Import engine, naming, Dropbox, Event Log, Memories routing and SD safety are unchanged
-from the user-confirmed working v1.4.4. Windows UI checks exercise the counters using
-the actual packaged selection controls, including the empty-screen reset.
+v1.4.6 adds a stable 1-based row index, 8-point file-list text, compact fixed
+numeric columns and an expanding filename column. Camera numbers remain separate.
+Totals, inclusion ticks and range selection retain their existing meanings.
+
+Installer idle close is opt-in Windows IPC using a dedicated hidden window class
+and a registered message. The running app checks progress flags, active Python
+workers and modal grabs on its UI thread, then closes only if idle. Busy, timeout,
+unresponsive and legacy apps block installation. No process is force-terminated.
+Legacy pre-1.4.6 apps need manual closing for their first upgrade. The installer
+checks the app mutex before writes; uninstall retains its running-app check.
+Compiled Windows CI exercises row numbering through selection actions and the
+real installer against idle, importing, uploading and legacy app fixtures. Fixtures
+use disposable settings and no external connections. Installer tests verify that
+busy fixtures keep running and existing photo/settings/executable sentinels survive.
 
 Changes: visible version number, Admin development-chat link, periodic notification-only
 update checks, explicit Install update control, verified shared-folder packages,

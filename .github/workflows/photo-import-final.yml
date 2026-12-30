@@ -1,4 +1,4 @@
-name: TPS Photo Import 1.4.5 Installer and Manual Updates
+name: TPS Photo Import 1.4.6 Installer and Manual Updates
 on:
   push:
     branches: [photo-import-final-1-4-2-20261230]
@@ -41,7 +41,7 @@ jobs:
             $p = Start-Process -FilePath $exe -ArgumentList $mode -PassThru -Wait
             if ($p.ExitCode -ne 0) { throw ('Failed: ' + $mode) }
           }
-          if ((Get-Content tps_photo_import_self_test.txt -Raw) -ne 'OK 1.4.5') { throw 'Wrong packaged version' }
+          if ((Get-Content tps_photo_import_self_test.txt -Raw) -ne 'OK 1.4.6') { throw 'Wrong packaged version' }
           if ((Get-Content tps_ui_self_test.txt -Raw) -notlike 'OK familiar Windows*') { throw 'Missing UI check' }
           $meta = Get-Content tps_update_self_test.json -Raw | ConvertFrom-Json
           for ($i=0; $i -lt 60 -and !(Test-Path -LiteralPath $meta.result); $i++) { Start-Sleep -Seconds 1 }
@@ -59,13 +59,17 @@ jobs:
           $iscc = 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe'
           & $iscc installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify installer closes only idle TPS apps
+        run: |
+          python installer_close_smoke.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Validate installation and preservation of existing files
         run: |
           $install = Join-Path $env:RUNNER_TEMP 'TPS Installer Check'
           New-Item -ItemType Directory -Force -Path $install | Out-Null
           'existing photo sentinel' | Set-Content -LiteralPath (Join-Path $install 'existing-photo.jpg')
           'existing settings sentinel' | Set-Content -LiteralPath (Join-Path $install 'existing-settings.txt')
-          $setup = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.Setup.v1.4.5.exe'
+          $setup = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.Setup.v1.4.6.exe'
           $args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR="' + $install + '"'
           $p = Start-Process -FilePath $setup -ArgumentList $args -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw 'Installer failed' }
@@ -81,11 +85,11 @@ jobs:
       - name: Prepare release artifact
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
-          Copy-Item dist/TPS.Photo.Import.Backup.Setup.v1.4.5.exe release/
+          Copy-Item dist/TPS.Photo.Import.Backup.Setup.v1.4.6.exe release/
           Copy-Item READ_ME_FIRST.txt,README-HANDOVER.txt,tps_*_self_test.txt release/
           Copy-Item Source_and_Tests.zip release/
       - uses: actions/upload-artifact@v4
         with:
-          name: TPS_Photo_Import_Backup_v1.4.5_Release
+          name: TPS_Photo_Import_Backup_v1.4.6_Release
           path: final-importer/release
           retention-days: 60

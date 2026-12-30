@@ -243,6 +243,16 @@ class TPSApp(UpdateControls, tk.Tk):
         self._style()
         self._layout()
         self.bind_all("<MouseWheel>", self._on_mousewheel, add="+")
+        self.installer_close_window = None
+        if os.name == "nt":
+            from .installer_close import SafeCloseWindow
+            try:
+                self.installer_close_window = SafeCloseWindow(self)
+            except OSError:
+                # Fallback is a manual close, never a forced exit.
+                pass
+        if "--installer-close-fixture" in sys.argv:
+            return  # CI fixture never starts network checks, uploads or cleanup.
         self.after(300, self.poll_queue)
         self.after(700, lambda: self.monitor_sd_cards(initial=True))
         self.after(1000, self.auto_check_connections_on_load)
@@ -278,7 +288,8 @@ class TPSApp(UpdateControls, tk.Tk):
         style.configure("Danger.TButton", font=("Segoe UI Semibold", 10), padding=(12, 9), foreground="#FFFFFF", background=RED, borderwidth=0)
         style.map("Danger.TButton", background=[("active", "#983737")])
         style.configure("Treeview", background="#FFFFFF", fieldbackground="#FFFFFF", foreground=INK, rowheight=30, bordercolor=LINE, font=("Segoe UI", 9))
-        style.configure("Photo.Treeview", background="#FFFFFF", fieldbackground="#FFFFFF", foreground=INK, rowheight=58, bordercolor=LINE, font=("Segoe UI", 9))
+        style.configure("Photo.Treeview", background="#FFFFFF", fieldbackground="#FFFFFF", foreground=INK, rowheight=54, bordercolor=LINE, font=("Segoe UI", 8))
+        style.configure("Photo.Treeview.Heading", font=("Segoe UI Semibold", 8), padding=(3, 4))
         style.configure("Treeview.Heading", background="#EDE8DE", foreground=INK, font=("Segoe UI Semibold", 9), relief="flat")
         style.map("Treeview", background=[("selected", "#D7E6EA")], foreground=[("selected", INK)])
         style.configure("TCheckbutton", background=CARD, foreground=INK, font=("Segoe UI", 9))
@@ -530,16 +541,17 @@ class TPSApp(UpdateControls, tk.Tk):
         tree_wrap.grid_rowconfigure(0, weight=1)
         self.photo_tree = ttk.Treeview(
             tree_wrap,
-            columns=("include", "original", "number", "size"),
+            columns=("index", "include", "original", "number", "size"),
             show=("tree", "headings"),
             selectmode="extended",
             style="Photo.Treeview",
         )
         self.photo_tree.heading("#0", text="Preview")
-        self.photo_tree.column("#0", width=68, minwidth=68, stretch=False, anchor="center")
-        for col, text, width in [("include", "Import", 65), ("original", "Original filename", 190), ("number", "No.", 70), ("size", "Size", 80)]:
+        self.photo_tree.column("#0", width=64, minwidth=64, stretch=False, anchor="center")
+        for col, text, width in [("index", "#", 38), ("include", "Import", 44), ("original", "Original filename", 210), ("number", "File no.", 58), ("size", "Size", 66)]:
             self.photo_tree.heading(col, text=text)
-            self.photo_tree.column(col, width=width, anchor="center" if col != "original" else "w")
+            self.photo_tree.column(col, width=width, minwidth=width if col != "original" else 90,
+                                   stretch=(col == "original"), anchor="w" if col == "original" else "center")
         self.photo_tree.grid(row=0, column=0, sticky="nsew")
         sb = ttk.Scrollbar(tree_wrap, orient="vertical", command=self.photo_tree.yview)
         sb.grid(row=0, column=1, sticky="ns")
@@ -801,7 +813,7 @@ class TPSApp(UpdateControls, tk.Tk):
                 iid=str(i),
                 image=thumb,
                 text="",
-                values=("✓" if photo.selected else "—", photo.original_name, photo.number or "?", human_bytes(photo.size)),
+                values=(i + 1, "✓" if photo.selected else "—", photo.original_name, photo.number or "?", human_bytes(photo.size)),
             )
         self.update_photo_summary()
 
@@ -873,7 +885,7 @@ class TPSApp(UpdateControls, tk.Tk):
             return
         idx = int(item)
         self.photos[idx].selected = not self.photos[idx].selected
-        self.photo_tree.item(item, values=("✓" if self.photos[idx].selected else "—", self.photos[idx].original_name, self.photos[idx].number or "?", human_bytes(self.photos[idx].size)))
+        self.photo_tree.item(item, values=(idx + 1, "✓" if self.photos[idx].selected else "—", self.photos[idx].original_name, self.photos[idx].number or "?", human_bytes(self.photos[idx].size)))
         self.update_photo_summary()
 
     def set_all_selected(self, selected: bool):

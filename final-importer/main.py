@@ -46,6 +46,10 @@ def packaged_self_test() -> int:
 
 
 if __name__ == "__main__":
+    if "--installer-close-fixture" in sys.argv:
+        from tps_backup.installer_close import run_fixture
+        run_fixture(sys.argv[sys.argv.index("--installer-close-fixture") + 1])
+        raise SystemExit(0)
     if "--apply-update-test" in sys.argv:
         from tps_backup.manual_updates import apply_job
         raise SystemExit(0 if apply_job(sys.argv[sys.argv.index("--apply-update-test")+1],restart=False) else 19)
@@ -87,6 +91,11 @@ if __name__ == "__main__":
                       SourcePhoto("three.MOV", "three.MOV", "3", True, 3000)]
         app.rebuild_photo_tree()
         assert app.photo_summary.cget("text") == "Total: 3  |  Selected: 2  |  Excluded: 1"
+        assert app.photo_tree["columns"] == ("index", "include", "original", "number", "size")
+        assert [app.photo_tree.set(i, "index") for i in app.photo_tree.get_children()] == ["1", "2", "3"]
+        assert app.photo_tree.heading("number", "text") == "File no."
+        assert app.photo_tree.column("original", "stretch")
+        assert not app.photo_tree.column("index", "stretch")
         assert "Photos: 1/2 selected" in app.photo_summary_details.cget("text")
         assert "Videos: 1/1 selected" in app.photo_summary_details.cget("text")
         app.set_all_selected(False)
@@ -99,6 +108,16 @@ if __name__ == "__main__":
         assert "Selected: 2  |  Excluded: 1" in app.photo_summary.cget("text")
         app.photo_tree.selection_set("2"); app.exclude_tree_selection()
         assert "Selected: 1  |  Excluded: 2" in app.photo_summary.cget("text")
+        assert [app.photo_tree.set(i, "index") for i in app.photo_tree.get_children()] == ["1", "2", "3"]
+        from types import SimpleNamespace
+        with patch.object(app.photo_tree, "identify_row", return_value="0"):
+            app.toggle_row(SimpleNamespace(y=1))
+        assert app.photo_tree.set("0", "index") == "1"
+        assert app.photo_tree.set("0", "include") == "✓"
+        assert app.photo_tree.set("0", "original") == "one.JPG"
+        assert app.photo_tree.set("0", "number") == "1"
+        assert app.installer_close_window and app.installer_close_window.hwnd
+
         app.reset_import_screen()
         assert app.photo_summary.cget("text") == "Total: 0  |  Selected: 0  |  Excluded: 0"
         assert app.photo_summary_details.cget("text") == "No card selected"
@@ -111,7 +130,9 @@ if __name__ == "__main__":
         assert not any("delete imported" in str(w.cget("text")).lower() for w in widgets if "text" in w.keys())
         assert "tps-ui-check-" in str(app.storage.db_path)
         app.closing=True;app.destroy()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; live file counts and selection actions; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
+        if app.installer_close_window:
+            app.installer_close_window.close()
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:
@@ -141,4 +162,8 @@ if __name__ == "__main__":
     from tps_backup.ui import TPSApp
 
     app = TPSApp()
-    app.mainloop()
+    try:
+        app.mainloop()
+    finally:
+        if app.installer_close_window:
+            app.installer_close_window.close()

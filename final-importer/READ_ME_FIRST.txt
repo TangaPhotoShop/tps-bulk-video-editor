@@ -1,11 +1,20 @@
-TPS PHOTO IMPORT & BACKUP v1.4.5
+TPS PHOTO IMPORT & BACKUP v1.4.6
 
-1. Close the existing TPS Photo Import & Backup program.
-2. Run this installer. Open TPS Photo Import & Backup normally.
+1. Finish any imports and uploads before installing.
+2. Run this installer. Idle TPS v1.4.6+ windows close automatically.
+   Busy windows stay running and installation is blocked until their work finishes.
+   Earlier builds need a manual close for this first upgrade, because they cannot
+   confirm idle status to the installer. There is no forced termination.
+3. Launch TPS when installation finishes.
 
 Use the familiar Import Event, Backup History and Admin screens.
 Admin shows the installed version and an Open development chat button.
 No Lightroom plug-in or separate test-control program is installed.
+
+FILE LIST
+Each file now has a small row number (#): 1, 2, 3 and so on, including excluded rows.
+File no. remains the camera file number. Smaller text and compact fixed columns
+leave the filename column more room; only the filename column expands.
 
 FILE COUNTS
 Above the file list, Total / Selected / Excluded stay visible while choosing files.
@@ -62,10 +71,10 @@ Photos, import records and saved settings are not removed by the updater.
 FOR THE MANAGER PUBLISHING AN UPDATE
 The installed Update_Publishing folder contains:
   TPS.Photo.Import.latest.json
-  TPS.Photo.Import.Update.1.4.5.zip
+  TPS.Photo.Import.Update.1.4.6.zip
 Copy the ZIP to the shared update folder first, then replace the JSON notice last.
 The other PCs are notified when a genuinely newer version is published there.
-A v1.4.5 PC correctly reports Up to date when the notice also says v1.4.5.
+A v1.4.6 PC correctly reports Up to date when the notice also says v1.4.6.
 Future releases supply their own matching publication files. Never edit a release's
 version number by hand to force installation; package checks must match.
 

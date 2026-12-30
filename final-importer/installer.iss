@@ -1,5 +1,5 @@
 #define MyAppName "TPS Photo Import & Backup"
-#define MyAppVersion "1.4.5"
+#define MyAppVersion "1.4.6"
 #define MyAppPublisher "Tangalooma Photo Shop"
 #define MyAppExeName "TPS Photo Import & Backup.exe"
 
@@ -26,7 +26,7 @@ CloseApplicationsFilter=TPS Photo Import & Backup.exe
 RestartApplications=no
 UsePreviousAppDir=yes
 DisableProgramGroupPage=yes
-AppMutex=TPSPhotoImportBackupAppMutex
+SetupMutex=TPSPhotoImportBackupInstallerMutex
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
@@ -44,3 +44,66 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+[Code]
+const
+  SafeCloseClass = 'TPSPhotoImportBackup.SafeInstallerClose.v1';
+  SafeCloseTitle = 'TPS importer safe close';
+  SafeCloseMessage = 'TPSPhotoImportBackup.RequestIdleClose.v1';
+  SafeCloseRequest = $54505331;
+  SafeCloseAccepted = $54505332;
+  TpsAppMutex = 'TPSPhotoImportBackupAppMutex';
+
+function FindWindowExW(Parent, AfterWindow: HWND; ClassName, WindowName: String): HWND;
+  external 'FindWindowExW@user32.dll stdcall';
+function SendMessageTimeoutW(Window: HWND; Msg: Cardinal; WParam: WPARAM;
+  LParam: LPARAM; Flags, Timeout: Cardinal; var Reply: LRESULT): LRESULT;
+  external 'SendMessageTimeoutW@user32.dll stdcall';
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Window, NextWindow: HWND;
+  MessageId: Cardinal;
+  Reply: LRESULT;
+  Busy: Boolean;
+  Attempts: Integer;
+begin
+  Result := '';
+  Busy := False;
+  MessageId := RegisterWindowMessage(SafeCloseMessage);
+  Window := FindWindowExW(0, 0, SafeCloseClass, SafeCloseTitle);
+  while Window <> 0 do begin
+    NextWindow := FindWindowExW(0, Window, SafeCloseClass, SafeCloseTitle);
+    Reply := 0;
+    { Only opt-in TPS endpoints receive this request. No WM_CLOSE, Restart
+      Manager shutdown or process termination is used. A timeout blocks install. }
+    if SendMessageTimeoutW(Window, MessageId, SafeCloseRequest, 0, 2, 2000, Reply) = 0 then
+      Busy := True
+    else if Reply <> SafeCloseAccepted then
+      Busy := True;
+    Window := NextWindow;
+  end;
+  if Busy then begin
+    Result := 'TPS is still working or has an open dialog. Finish the import, backup, upload or sync, then retry installation. No work was stopped.';
+    Exit;
+  end;
+  { Give an idle app time to release its process mutex after its UI exits. }
+  for Attempts := 1 to 50 do begin
+    if not CheckForMutexes(TpsAppMutex) then
+      Exit;
+    Sleep(100);
+  end;
+  Result := 'A TPS importer is still open. Older versions need to be closed manually for this first upgrade. Finish any import or upload, close TPS, then retry installation.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssInstall) and CheckForMutexes(TpsAppMutex) then
+    RaiseException('TPS opened again. Finish its current work and close it before installing.');
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := not CheckForMutexes(TpsAppMutex);
+  if not Result then
+    MsgBox('Finish all work and close TPS Photo Import & Backup before uninstalling.', mbInformation, MB_OK);
+end;
