@@ -1,14 +1,24 @@
-TPS PHOTO IMPORT & BACKUP v1.4.8
+TPS PHOTO IMPORT & BACKUP v1.4.9
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
 
-Additional v1.4.8 features: Publish update verifies the actual installed EXE against
-the installer-supplied publication ZIP or a retained Admin-update ZIP. It validates
-source and copied hashes, serializes publishers, prevents downgrade/reusing changed
-version bytes, writes the ZIP first and atomically replaces the notice last.
-A compiled installed-EXE CI test exercises this against a disposable shared folder.
-Publication never installs automatically. Existing manual staging remains supported.
+v1.4.9 replaces shared-folder Admin controls with online update checks.
+A compiled-in HTTPS Railway origin uses separate read-only download access.
+No GitHub/PAT/write credentials are distributed for updates. Metadata cannot
+redirect downloads elsewhere. Bounded streams validate size/hash and reuse
+strict ZIP/PE staging and Windows apply/rollback. Checks download metadata only;
+Install update is manual. Offline/error differs from Up to date.
+
+CI publishes after all Windows build/UI/helper/installer checks pass. The generated
+photo-import-online-releases branch contains only the read-only server, one ZIP
+and its notice. A short-lived Actions token publishes a leased generated snapshot.
+Railway tracks that branch and health checks the new service. Event Log and other
+services are untouched. Same-version changed bytes and downgrades are rejected.
+Future releases must increment version/build together. Legacy shared-folder modules
+remain for compatibility/testing, without visible controls. Older clients need
+this installer once per PC. The normal installer includes app/source/instructions;
+the online ZIP is not duplicated into each new installation.
 
 A per-PC status header distinguishes imports saved today from all waiting local
 Dropbox/Event Log jobs. Keep this event in History records a separate durable kept
@@ -32,7 +42,7 @@ Dropbox files are not expired. Admin explicitly confirms destructive policy chan
 The optional policy does not inspect Memories order databases; leave working
 expiry off wherever older exports are still required for orders or editing.
 
-64 local tests cover eligibility, safe defaults, card removal during cloud upload,
+Local tests cover eligibility, safe defaults, card removal during cloud upload,
 verified-source fallback, cloud deletion/failure, keep markers, root changes and
 recent edits. Windows compiled UI additionally checks completion-dialog wording,
 ready/blocked states, folder buttons and retention controls. Existing actual

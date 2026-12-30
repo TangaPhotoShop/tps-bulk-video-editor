@@ -73,6 +73,15 @@ def read_feed(folder):
         raise UpdateError('No update notice found in this folder. The shop manager publishes the update ZIP and notice here.') from exc
     except (OSError,ValueError) as exc:
         raise UpdateError('Update folder unavailable or notice unreadable: '+str(exc)) from exc
+    obj=validate_notice(obj)
+    return {**obj,'available':is_newer(obj),'folder':str(root),'package':str(root/obj['file'])}
+
+
+def is_newer(obj):
+    return obj['build']>BUILD_NUMBER and version_parts(obj['version'])>version_parts(__version__)
+
+
+def validate_notice(obj):
     if not isinstance(obj,dict) or obj.get('schema')!='TPS-PHOTO-IMPORT-UPDATE-1' or obj.get('channel')!=UPDATE_CHANNEL:
         raise UpdateError('This is not a TPS Photo Import & Backup update notice.')
     number=obj.get('build');version=obj.get('version');name=obj.get('file');size=obj.get('bytes');sha=obj.get('sha256')
@@ -85,7 +94,7 @@ def read_feed(folder):
         raise UpdateError('Invalid TPS update notice fields.')
     notes=obj.get('notes','')
     if not isinstance(notes,str) or len(notes)>8000:raise UpdateError('Invalid update notes.')
-    return {**obj,'available':number>BUILD_NUMBER and version_parts(version)>version_parts(__version__),'folder':str(root),'package':str(root/name)}
+    return dict(obj)
 
 
 def verify_pe(file):
@@ -115,27 +124,34 @@ def stage_update(notice,state_root):
         shutil.copyfile(source,local)
         if local.stat().st_size!=current['bytes'] or digest(local)!=current['sha256']:
             raise UpdateError('Update verification failed. The installed application is unchanged.')
-        with zipfile.ZipFile(local) as z:
-            seen=set()
-            for entry in z.infolist():
-                if entry.filename in seen or entry.filename not in {APP_EXE,'RELEASE_NOTES.txt'} or entry.is_dir():
-                    raise UpdateError('Unexpected, duplicate or unsafe file in update ZIP.')
-                seen.add(entry.filename)
-                if stat.S_ISLNK(entry.external_attr>>16) or entry.flag_bits&1:
-                    raise UpdateError('Update ZIP contains a link or encrypted file.')
-                if entry.file_size>(MAX_EXE if entry.filename==APP_EXE else 32768):
-                    raise UpdateError('Unpacked update file is too large.')
-            if APP_EXE not in seen:raise UpdateError('Update ZIP has no TPS application.')
-            payload=stage/APP_EXE
-            with z.open(APP_EXE) as inp,payload.open('xb') as out:
-                shutil.copyfileobj(inp,out);out.flush();os.fsync(out.fileno())
-        verify_pe(payload)
-        atomic_json(stage/'staged.json',{'schema':'TPS-STAGED-UPDATE-1','build':current['build'],
-                    'version':current['version'],'sha256':digest(payload),'payload':str(payload)})
+        unpack_verified_update(stage,current)
         return stage
     except Exception:
         shutil.rmtree(stage,ignore_errors=True)
         raise
+
+
+def unpack_verified_update(stage,current):
+    local=stage/'download.zip'
+    if local.stat().st_size!=current['bytes'] or digest(local)!=current['sha256']:
+        raise UpdateError('Update verification failed. The installed application is unchanged.')
+    with zipfile.ZipFile(local) as z:
+        seen=set()
+        for entry in z.infolist():
+            if entry.filename in seen or entry.filename not in {APP_EXE,'RELEASE_NOTES.txt'} or entry.is_dir():
+                raise UpdateError('Unexpected, duplicate or unsafe file in update ZIP.')
+            seen.add(entry.filename)
+            if stat.S_ISLNK(entry.external_attr>>16) or entry.flag_bits&1:
+                raise UpdateError('Update ZIP contains a link or encrypted file.')
+            if entry.file_size>(MAX_EXE if entry.filename==APP_EXE else 32768):
+                raise UpdateError('Unpacked update file is too large.')
+        if APP_EXE not in seen:raise UpdateError('Update ZIP has no TPS application.')
+        payload=stage/APP_EXE
+        with z.open(APP_EXE) as inp,payload.open('xb') as out:
+            shutil.copyfileobj(inp,out);out.flush();os.fsync(out.fileno())
+    verify_pe(payload)
+    atomic_json(stage/'staged.json',{'schema':'TPS-STAGED-UPDATE-1','build':current['build'],
+                'version':current['version'],'sha256':digest(payload),'payload':str(payload)})
 
 
 def prepare_apply(stage,target,parent_pid=None):

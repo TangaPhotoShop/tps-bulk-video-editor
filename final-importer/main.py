@@ -46,6 +46,14 @@ def packaged_self_test() -> int:
 
 
 if __name__ == "__main__":
+    if "--online-self-test" in sys.argv:
+        from tps_backup.online_updates import read_feed
+        from tps_backup import __version__, BUILD_NUMBER
+        notice=read_feed()
+        assert notice['version']==__version__ and notice['build']==BUILD_NUMBER
+        assert notice['available'] is False
+        Path('tps_compiled_online_self_test.txt').write_text('OK compiled Windows EXE reads current online release v'+__version__+'; no download or installation during check',encoding='utf-8')
+        raise SystemExit(0)
     if "--publishing-self-test" in sys.argv:
         from tps_backup.publishing import compiled_publishing_self_test
         compiled_publishing_self_test(sys.executable)
@@ -78,7 +86,7 @@ if __name__ == "__main__":
         assert set(app.pages)=={"import","history","admin"}
         assert app.update_install_button.instate(["disabled"])
         assert __version__ in app.title()
-        assert app.updates_folder.get()
+        assert app.update_source_label.cget("text") == "Update source: TPS online service"
         assert "memories_videos_path" in app.admin_path_vars
         from unittest.mock import patch
         from tps_backup.backup_engine import SourcePhoto
@@ -134,7 +142,8 @@ if __name__ == "__main__":
         assert str(app.video_thumbnail_image) == video_icon
         assert app.photo_summary.cget("text") == "Total: 0  |  Selected: 0  |  Excluded: 0"
         assert app.photo_summary_details.cget("text") == "No card selected"
-        assert app.update_publish_button.cget("text") == "Publish update"
+        assert not hasattr(app, "update_publish_button")
+        assert not hasattr(app, "updates_folder")
         assert app.keep_event_button.instate(["disabled"])
         from datetime import date
         app.update_daily_summary([{"created_at":date.today().isoformat(), "primary_status":"verified", "backup2_status":"verified", "backup3_status":"pending", "eventlog_status":"queued"}])
@@ -171,7 +180,7 @@ if __name__ == "__main__":
         app.closing=True;app.destroy()
         if app.installer_close_window:
             app.installer_close_window.close()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; update publishing; daily status; keep-event control; safe SD-removal popup; saved-folder buttons; retention controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; online source with no shared-folder or publishing controls; daily status; keep-event control; safe SD-removal popup; saved-folder buttons; retention controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:

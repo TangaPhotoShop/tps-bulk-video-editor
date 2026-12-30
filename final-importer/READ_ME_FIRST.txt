@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.8
+TPS PHOTO IMPORT & BACKUP v1.4.9
 
 1. Finish any imports and uploads before installing.
 2. Run this installer. Idle TPS v1.4.6+ windows close automatically.
@@ -101,32 +101,26 @@ resumable uploads with content-hash verification, including files above 150 MB.
 Event Log guest/bike fields and photo counts stay accurate. Video counts and the
 Memories choice are sent in Event Log notes; no new server-side video chart is added.
 
-SOFTWARE UPDATES - MANUAL INSTALL ONLY
-Admin > Shared update folder normally uses Z:\TPS PHOTO IMPORT UPDATES.
-Choose the correct shared folder once if your shop uses another location.
-The app checks at startup and every 30 minutes. Check for updates also works on demand.
-It shows installed and available versions. Staff click Install update when ready.
-Imports and Dropbox uploads must finish before installation. TPS closes and reopens.
-Photos, import records and saved settings are not removed by the updater.
+SOFTWARE UPDATES - ONLINE, MANUAL INSTALL ONLY
+Checks the TPS update service on Railway at startup and every 30 minutes.
+Admin > Check for updates checks immediately. No shared update folder, network
+drive or GitHub sign-in is needed on any workstation. GitHub builds/tests each
+release and publishes the verified package automatically.
+Staff see installed/available versions, then click Install update when ready.
+No package downloads or installs happen before that click and confirmation.
+Imports, Dropbox uploads and other current work must finish before installation.
+The download is checked for size, SHA-256, archive contents and Windows EXE format.
+TPS closes, installs the verified update and reopens. The previous EXE is retained
+for rollback. Photos, import records and settings are kept. Offline checks say
+unavailable; they do not claim Up to date. Normal importing works offline.
 
-FOR THE MANAGER PUBLISHING AN UPDATE
-Use Admin > Publish update. It verifies this installed release and copies its ZIP
-and notice to the shared update folder automatically, in the safe order.
-It can also use the retained verified ZIP after an Admin-installed app update.
-It refuses changed, older or mismatched packages. Other PCs then use Check for
-updates > Install update. Publishing does not auto-install on any workstation.
-The first manager PC still needs the new installer or a matching retained release.
+FIRST ONLINE UPGRADE
+Install v1.4.9 once on each older PC because the old app only knows shared folders.
+No uninstall is needed. Finish work before running the installer. After this one
+upgrade, each PC finds future releases online. An idle supported app can close
+safely for installation; busy apps are never forcibly terminated.
+A PC running v1.4.9 correctly says Up to date while 1.4.9 is the latest release.
 
-Manual fallback:
-The installed Update_Publishing folder contains:
-  TPS.Photo.Import.latest.json
-  TPS.Photo.Import.Update.1.4.8.zip
-Copy the ZIP to the shared update folder first, then replace the JSON notice last.
-The other PCs are notified when a genuinely newer version is published there.
-A v1.4.8 PC correctly reports Up to date when the notice also says v1.4.8.
-Future releases supply their own matching publication files. Never edit a release's
-version number by hand to force installation; package checks must match.
-
-The source and automated validation details are in the installed Support folder.
+Source and automated validation details are in the installed Support folder.
 Existing development builds may have separate settings directories. This installer
 preserves them; it does not guess which development database should become live.

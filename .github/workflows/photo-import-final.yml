@@ -1,10 +1,13 @@
-name: TPS Photo Import 1.4.8 Installer and Manual Updates
+name: TPS Photo Import 1.4.9 Installer and Manual Updates
 on:
   push:
     branches: [photo-import-final-1-4-2-20261230]
     paths: ['final-importer/**', '.github/workflows/photo-import-final.yml']
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: tps-photo-import-production-release
+  cancel-in-progress: false
 jobs:
   windows-release:
     runs-on: windows-latest
@@ -41,7 +44,7 @@ jobs:
             $p = Start-Process -FilePath $exe -ArgumentList $mode -PassThru -Wait
             if ($p.ExitCode -ne 0) { throw ('Failed: ' + $mode) }
           }
-          if ((Get-Content tps_photo_import_self_test.txt -Raw) -ne 'OK 1.4.8') { throw 'Wrong packaged version' }
+          if ((Get-Content tps_photo_import_self_test.txt -Raw) -ne 'OK 1.4.9') { throw 'Wrong packaged version' }
           if ((Get-Content tps_ui_self_test.txt -Raw) -notlike 'OK familiar Windows*') { throw 'Missing UI check' }
           $meta = Get-Content tps_update_self_test.json -Raw | ConvertFrom-Json
           for ($i=0; $i -lt 60 -and !(Test-Path -LiteralPath $meta.result); $i++) { Start-Sleep -Seconds 1 }
@@ -50,7 +53,7 @@ jobs:
           if ((Get-FileHash -LiteralPath $meta.target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $meta.expected) { throw 'Updated candidate hash mismatch' }
           if (!(Test-Path -LiteralPath $result.rollback)) { throw 'Rollback EXE missing' }
           'OK Windows updater: parent exited, verified replacement, rollback retained' | Set-Content tps_updater_self_test.txt
-      - name: Package source and update publication files
+      - name: Package source and online update files
         run: |
           python build_release.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -69,7 +72,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $install | Out-Null
           'existing photo sentinel' | Set-Content -LiteralPath (Join-Path $install 'existing-photo.jpg')
           'existing settings sentinel' | Set-Content -LiteralPath (Join-Path $install 'existing-settings.txt')
-          $setup = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.Setup.v1.4.8.exe'
+          $setup = Join-Path (Get-Location) 'dist/TPS.Photo.Import.Backup.Setup.v1.4.9.exe'
           $args = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS /DIR="' + $install + '"'
           $p = Start-Process -FilePath $setup -ArgumentList $args -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw 'Installer failed' }
@@ -78,21 +81,27 @@ jobs:
           if ((Get-Content -LiteralPath (Join-Path $install 'existing-photo.jpg') -Raw).Trim() -ne 'existing photo sentinel') { throw 'Photo sentinel changed' }
           if ((Get-Content -LiteralPath (Join-Path $install 'existing-settings.txt') -Raw).Trim() -ne 'existing settings sentinel') { throw 'Settings sentinel changed' }
           if (!(Test-Path (Join-Path $install 'Support/Source_and_Tests.zip'))) { throw 'Source handover missing' }
-          $feed = Get-Content (Join-Path $install 'Update_Publishing/TPS.Photo.Import.latest.json') -Raw | ConvertFrom-Json
-          $release = Join-Path $install ('Update_Publishing/' + $feed.file)
-          if ((Get-FileHash -LiteralPath $release -Algorithm SHA256).Hash.ToLowerInvariant() -ne $feed.sha256) { throw 'Installed update package mismatch' }
-          $pub = Start-Process -FilePath $installed -ArgumentList '--publishing-self-test' -PassThru -Wait
-          if ($pub.ExitCode -ne 0) { throw 'Installed EXE publishing self-test failed' }
-          if ((Get-Content tps_publishing_self_test.txt -Raw) -notlike 'OK actual installed EXE*') { throw 'Publishing proof missing' }
-          'OK all-in-one installer; app/update hashes match; source included; existing photo/settings files preserved' | Set-Content tps_installer_self_test.txt
+          'OK all-in-one installer; installed app hash matches; source included; existing photo/settings files preserved' | Set-Content tps_installer_self_test.txt
+      - name: Publish tested release for automatic Railway deployment
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python publish_online_release.py
+      - name: Verify deployed HTTPS release and actual compiled online check
+        run: |
+          python verify_online_release.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $exe = Join-Path (Get-Location) 'dist/TPS Photo Import & Backup.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--online-self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Compiled EXE online check failed' }
+          if ((Get-Content tps_compiled_online_self_test.txt -Raw) -notlike 'OK compiled Windows EXE*') { throw 'Online check proof missing' }
       - name: Prepare release artifact
         run: |
           New-Item -ItemType Directory -Force -Path release | Out-Null
-          Copy-Item dist/TPS.Photo.Import.Backup.Setup.v1.4.8.exe release/
+          Copy-Item dist/TPS.Photo.Import.Backup.Setup.v1.4.9.exe release/
           Copy-Item READ_ME_FIRST.txt,README-HANDOVER.txt,tps_*_self_test.txt release/
           Copy-Item Source_and_Tests.zip release/
       - uses: actions/upload-artifact@v4
         with:
-          name: TPS_Photo_Import_Backup_v1.4.8_Release
+          name: TPS_Photo_Import_Backup_v1.4.9_Release
           path: final-importer/release
           retention-days: 60

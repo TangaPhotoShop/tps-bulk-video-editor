@@ -1,5 +1,5 @@
 #define MyAppName "TPS Photo Import & Backup"
-#define MyAppVersion "1.4.8"
+#define MyAppVersion "1.4.9"
 #define MyAppPublisher "Tangalooma Photo Shop"
 #define MyAppExeName "TPS Photo Import & Backup.exe"
 
@@ -32,7 +32,6 @@ SetupMutex=TPSPhotoImportBackupInstallerMutex
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "Update_Publishing\*"; DestDir: "{app}\Update_Publishing"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Source_and_Tests.zip"; DestDir: "{app}\Support"; Flags: ignoreversion
 Source: "READ_ME_FIRST.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
