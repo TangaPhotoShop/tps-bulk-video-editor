@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.7
+TPS PHOTO IMPORT & BACKUP v1.4.8
 
 1. Finish any imports and uploads before installing.
 2. Run this installer. Idle TPS v1.4.6+ windows close automatically.
@@ -10,6 +10,38 @@ TPS PHOTO IMPORT & BACKUP v1.4.7
 Use the familiar Import Event, Backup History and Admin screens.
 Admin shows the installed version and an Open development chat button.
 No Lightroom plug-in or separate test-control program is installed.
+
+AFTER IMPORT
+After final local-cache + Backup 1 + Backup 2 verification, a pop-up says it is
+safe to eject and remove the SD card. Dropbox reads saved copies, not the card.
+Keep TPS open until uploads finish. Emergency/incomplete jobs do not get this notice.
+
+SAVED FOLDER BUTTONS
+Lightroom source (originals) opens the recorded Backup 1 folder. Use Lightroom Add.
+Working / Memories opens the recorded Backup 2 photo folder: export finished JPEGs
+here with matching filenames, replacing prior working exports. Open videos finds
+the recorded second video copy. Approved videos currently use the separate Memories
+video source; backup-only videos stay private in Backup 2. Folder buttons also work
+for the selected job in Backup History. Existing paths and media are not rearranged.
+Your configured Memories photo source must match the finished working destination.
+Some older originals-named folders are blocked by Memories; choose a dedicated
+finished destination in both apps. This installer does not change Memories settings.
+
+AUTOMATIC CLEANUP
+Admin has editable retention days. Zero means keep indefinitely.
+Local safety cache defaults to 7 days and requires verified saved copies + Dropbox.
+Checks run at startup, hourly and after uploads, while other work is idle.
+Main originals and working/finished media default to 0: no saved-media deletion.
+Enabling their expiry requires an explicit Admin confirmation. Preview shows
+currently eligible recorded jobs without deleting anything. The temporary cache
+must be safely released first. Recent Lightroom exports get a full retention period.
+Before saved-media expiry, Dropbox originals are freshly checked for matching size
+and content hash. If unavailable, changed or missing, local files are kept.
+Only recorded files under the current configured roots can be removed. Unknown files,
+changed/linked locations, active import locks and TPS-KEEP markers prevent cleanup.
+Original expiry makes Lightroom sources unavailable; working expiry removes edited
+exports, which are not the originals backed up in Dropbox. Keep history/manifest
+metadata for audit. SD cards, Dropbox files and emergency storage are not auto-cleared.
 
 FILE LIST
 Video rows show a generic film/play icon immediately. Photo thumbnails stay as usual.
@@ -73,10 +105,10 @@ Photos, import records and saved settings are not removed by the updater.
 FOR THE MANAGER PUBLISHING AN UPDATE
 The installed Update_Publishing folder contains:
   TPS.Photo.Import.latest.json
-  TPS.Photo.Import.Update.1.4.7.zip
+  TPS.Photo.Import.Update.1.4.8.zip
 Copy the ZIP to the shared update folder first, then replace the JSON notice last.
 The other PCs are notified when a genuinely newer version is published there.
-A v1.4.7 PC correctly reports Up to date when the notice also says v1.4.7.
+A v1.4.8 PC correctly reports Up to date when the notice also says v1.4.8.
 Future releases supply their own matching publication files. Never edit a release's
 version number by hand to force installation; package checks must match.
 

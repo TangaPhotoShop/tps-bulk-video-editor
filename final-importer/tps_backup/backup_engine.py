@@ -1121,7 +1121,9 @@ class BackupEngine:
                 created = datetime.fromisoformat(manifest.get("created_at", row.get("created_at", "")))
             except Exception:
                 continue
-            retain_days = int(cache.get("retain_days", self.storage.get_setting("safety_cache_retention_days", 7)) or 7)
+            retain_days = int(self.storage.get_setting("safety_cache_retention_days", 7))
+            if retain_days <= 0:
+                continue
             if now - created < timedelta(days=max(1, retain_days)):
                 continue
             folder = Path(cache.get("path", ""))

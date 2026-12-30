@@ -75,7 +75,7 @@ class UpdateControls:
         except queue.Empty:pass
         if not self.closing:self.after(200,self.poll_updates)
     def update_is_blocked(self):
-        return self.backup_in_progress or self.reference_sync_busy or bool(self.dropbox_thread and self.dropbox_thread.is_alive())
+        return self.backup_in_progress or self.reference_sync_busy or getattr(self, "cleanup_busy", False) or bool(self.dropbox_thread and self.dropbox_thread.is_alive())
     def install_found_update(self):
         if self.update_busy or self.update_applying or not self.update_notice:return
         if self.update_is_blocked():

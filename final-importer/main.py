@@ -130,6 +130,26 @@ if __name__ == "__main__":
         assert str(app.video_thumbnail_image) == video_icon
         assert app.photo_summary.cget("text") == "Total: 0  |  Selected: 0  |  Excluded: 0"
         assert app.photo_summary_details.cget("text") == "No card selected"
+        assert app.admin_retention_vars["originals_retention_days"].get() == 0
+        assert app.admin_retention_vars["working_retention_days"].get() == 0
+        assert app.saved_folder_buttons["backup1"].instate(["disabled"])
+        done = {"job_id":"GUI-COMPLETED","folder_name":"COMPLETED-EVENT", "status":"verified_safety_plus_2_network_dropbox_pending", "final_verified_at":"2026-12-30T12:00:00", "photo_count":2,"video_count":1,"memories_video_count":1,"publish_videos":True,"excluded_count":0,"selected_files":[{}, {}, {}],"backups":{
+            "local_cache":{"path":ui_test_root + "/cache","status":"verified"},
+            "backup1":{"path":ui_test_root + "/originals","status":"verified"},
+            "backup2":{"path":ui_test_root + "/working","video_path":ui_test_root + "/videos","status":"verified"}}}
+        with patch.object(app.dropbox,"configured",return_value=True), patch.object(app,"start_dropbox_for_job") as upload, patch("tps_backup.ui.messagebox.showinfo") as popup:
+            app.handle_done(done, False)
+            assert popup.call_args.args[0] == "Safe to remove SD card"
+            assert "Keep TPS open" in popup.call_args.args[1]
+            upload.assert_called_once_with("GUI-COMPLETED")
+        assert app.sd_removal_ready_job == "GUI-COMPLETED"
+        assert app.saved_folder_buttons["backup1"].instate(["!disabled"])
+        assert app.saved_folder_buttons["backup2"].instate(["!disabled"])
+        assert app.saved_folder_buttons["videos"].instate(["!disabled"])
+        with patch("tps_backup.ui.messagebox.showwarning") as popup:
+            app.handle_done(done, True)
+            assert "Keep the SD card" in popup.call_args.args[0]
+        assert app.sd_removal_ready_job is None
         assert not hasattr(app,"delete_var") and not hasattr(app,"admin_delete_default_var")
         widgets=[]
         def collect(widget):
@@ -141,7 +161,7 @@ if __name__ == "__main__":
         app.closing=True;app.destroy()
         if app.installer_close_window:
             app.installer_close_window.close()
-        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
+        Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; safe SD-removal popup; saved-folder buttons; retention controls; generic video thumbnails; numbered file rows; compact columns; live file counts and selection actions; safe-close endpoint; chat link; per-import Yes/No video prompt; SD kept; disposable settings",encoding="utf-8")
         raise SystemExit(0)
 
     if "--self-test" in sys.argv:

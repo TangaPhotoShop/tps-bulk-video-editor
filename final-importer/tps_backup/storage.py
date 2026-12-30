@@ -32,6 +32,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "memories_videos_path": r"Z:\TPS MEMORIES READY\VIDEOS",
     "safety_cache_path": str(Path.home() / "TPS PHOTO SAFETY CACHE"),
     "safety_cache_retention_days": 7,
+    "originals_retention_days": 0,
+    "working_retention_days": 0,
     "network_concurrency_limit": 2,
     "emergency_path": str(Path.home() / "TPS Emergency Photo Backup"),
     "eventlog_url": "https://tps-event-log-import-api-production.up.railway.app/api/photo-import",

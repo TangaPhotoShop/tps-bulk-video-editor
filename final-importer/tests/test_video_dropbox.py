@@ -85,6 +85,30 @@ class VideoDropbox(unittest.TestCase):
         self.assertEqual(next(iter(self.fake.data.values())), bytes(range(39)))
         self.assertEqual(done['backups']['dropbox']['sessions'], {})
 
+    def test_upload_finishes_with_card_removed_using_saved_cache(self):
+        self.prepare(); self.card.rename(self.root / 'removed-card')
+        done = self.run_upload()
+        self.assertEqual(done['backups']['dropbox']['status'], 'verified')
+        self.assertEqual(done['backups']['dropbox']['source'], 'local_safety_cache')
+        self.assertEqual(next(iter(self.fake.data.values())), bytes(range(39)))
+
+    def test_removed_card_and_unreachable_cache_use_original_backup(self):
+        self.prepare(); self.card.rename(self.root / 'removed-card')
+        cache = Path(self.m['backups']['local_cache']['path'])
+        cache.rename(cache.with_name(cache.name + '-unreachable'))
+        done = self.run_upload()
+        self.assertEqual(done['backups']['dropbox']['source'], 'backup1_fallback')
+        self.assertEqual(done['backups']['dropbox']['status'], 'verified')
+        self.assertEqual(next(iter(self.fake.data.values())), bytes(range(39)))
+
+    def test_retention_rechecks_actual_remote_original_and_rejects_deleted_cloud_file(self):
+        self.prepare(); done = self.run_upload()
+        proof = self.client.verify_cloud_originals(done)
+        self.assertEqual(set(proof), {x['renamed'] for x in done['selected_files']})
+        self.fake.data.clear()
+        with self.assertRaisesRegex(DropboxBackupError, 'unavailable or changed'):
+            self.client.verify_cloud_originals(done)
+
     def test_pause_then_resume_uses_saved_cursor_instead_of_reuploading(self):
         self.prepare(); stop = threading.Event(); self.fake.stop = stop
         with self.assertRaises(DropboxUploadPaused): self.run_upload(stop)

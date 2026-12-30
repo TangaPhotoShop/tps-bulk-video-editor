@@ -1,7 +1,29 @@
-TPS PHOTO IMPORT & BACKUP v1.4.7
+TPS PHOTO IMPORT & BACKUP v1.4.8
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
+
+v1.4.8 adds a final-verification-gated safe-removal dialog, saved-folder links on
+Import and History, clearer Lightroom source / working destination roles, and
+opt-in saved-media retention. No configured roots or existing files are migrated.
+Photo and video second-copy destinations retain the prior separate routing; a
+single mixed working folder would require a matching Memories change.
+
+Local cache cleanup now uses the current Admin minimum and checks hourly plus
+on cloud completion. Saved original/working expiry defaults OFF (0). It requires
+released temporary cache, matching job metadata under current configured roots,
+no links/untracked files/keep markers, import locks, full retention since the newest
+media edit, and fresh Dropbox original metadata/hash proof. It unlinks recorded
+media only; history and manifest metadata are retained. Emergency storage and
+Dropbox files are not expired. Admin explicitly confirms destructive policy changes.
+The optional policy does not inspect Memories order databases; leave working
+expiry off wherever older exports are still required for orders or editing.
+
+52 local tests cover eligibility, safe defaults, card removal during cloud upload,
+verified-source fallback, cloud deletion/failure, keep markers, root changes and
+recent edits. Windows compiled UI additionally checks completion-dialog wording,
+ready/blocked states, folder buttons and retention controls. Existing actual
+Windows installer/updater safety checks are retained.
 
 v1.4.7 shows a shared 56x46 film/play graphic in each video thumbnail cell.
 It uses native Tk PhotoImage drawing, works independently of Pillow or video

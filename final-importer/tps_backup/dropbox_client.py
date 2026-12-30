@@ -280,6 +280,31 @@ class DropboxBackupClient:
         self._save_cloud_state(manifest)
         return manifest
 
+    def verify_cloud_originals(self, manifest):
+        """Fresh server-side proof required before optional saved-folder expiry."""
+        dbx, _ = self._client()
+        original = Path(manifest["backups"]["backup1"]["path"])
+        old = manifest["backups"]["dropbox"].get("retention_proof", {})
+        proof = {}
+        for item in manifest["selected_files"]:
+            name = item["renamed"]
+            local = original / name
+            if local.is_file():
+                with local.open("rb") as handle:
+                    if hashlib.file_digest(handle, "sha256").hexdigest() != item["sha256"]:
+                        raise DropboxBackupError("Original changed; automatic expiry blocked: " + name)
+                expected = dropbox_content_hash(local)
+            else:
+                expected = old.get(name)
+                if not expected:
+                    raise DropboxBackupError("No independent original proof; automatic expiry blocked")
+            remote = f"{DROPBOX_DESTINATION}/{manifest['folder_name']}/{name}"
+            meta = self._remote_metadata(dbx, remote)
+            if not isinstance(meta, FileMetadata) or meta.size != item["size"] or meta.content_hash != expected:
+                raise DropboxBackupError("Dropbox original unavailable or changed; automatic expiry blocked: " + name)
+            proof[name] = expected
+        return proof
+
     def _upload_file(self, dbx, local_path, remote_path, item, content_hash, manifest, stop_event=None, chunk_progress=None):
         """Bounded-memory uploads, with a durable cursor after each video chunk."""
         if item["size"] <= SIMPLE_UPLOAD_LIMIT:

@@ -21,6 +21,7 @@ except Exception:  # pragma: no cover
     ImageTk = None
     ImageOps = None
 
+from .completion import card_removal_ready, saved_folders
 from .media import PHOTO_SUFFIXES, VIDEO_SUFFIXES, MEDIA_SUFFIXES, MEMORIES_VIDEO_SUFFIXES, is_video, media_counts
 from .backup_engine import (
     BackupEngine,
@@ -221,6 +222,10 @@ class TPSApp(UpdateControls, tk.Tk):
         self.thumbnail_generation = 0
         self.admin_unlocked = False
         self.backup_in_progress = False
+        self.last_completed_manifest = None
+        self.sd_removal_ready_job = None
+        self.cleanup_busy = False
+        self.cleanup_after = None
         self.known_sd_cards: set[str] = set()
         self.history_sort_column = "date"
         self.history_sort_reverse = True
@@ -290,6 +295,7 @@ class TPSApp(UpdateControls, tk.Tk):
         style.map("Danger.TButton", background=[("active", "#983737")])
         style.configure("Treeview", background="#FFFFFF", fieldbackground="#FFFFFF", foreground=INK, rowheight=30, bordercolor=LINE, font=("Segoe UI", 9))
         style.configure("Photo.Treeview", background="#FFFFFF", fieldbackground="#FFFFFF", foreground=INK, rowheight=54, bordercolor=LINE, font=("Segoe UI", 8))
+        style.configure("FolderLink.TButton", font=("Segoe UI", 8), padding=(6, 5))
         style.configure("Photo.Treeview.Heading", font=("Segoe UI Semibold", 8), padding=(3, 4))
         style.configure("Treeview.Heading", background="#EDE8DE", foreground=INK, font=("Segoe UI Semibold", 9), relief="flat")
         style.map("Treeview", background=[("selected", "#D7E6EA")], foreground=[("selected", INK)])
@@ -570,6 +576,18 @@ class TPSApp(UpdateControls, tk.Tk):
         ttk.Entry(rangebar, textvariable=self.range_end, width=8).pack(side="left", padx=4)
         ttk.Button(rangebar, text="Select range", style="Secondary.TButton", command=self.select_range).pack(side="left", padx=6)
 
+        saved = tk.Frame(photos_card, bg=CARD)
+        saved.grid(row=5, column=0, sticky="ew", padx=16, pady=(0, 10))
+        for col in range(3): saved.grid_columnconfigure(col, weight=2 if col == 0 else 1)
+        self.saved_job_label = tk.Label(saved, text="Saved folders become available after a verified import.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), anchor="w", justify="left", wraplength=430)
+        self.saved_job_label.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 4))
+        self.saved_folder_buttons = {}
+        for col, (key, label) in enumerate((("backup1", "Lightroom source (originals)"), ("backup2", "Working / Memories"), ("videos", "Open videos"))):
+            button = ttk.Button(saved, text=label, style="FolderLink.TButton", command=lambda k=key: self.open_saved_folder(k))
+            button.grid(row=1, column=col, sticky="ew", padx=(0 if col == 0 else 4, 0))
+            button.state(["disabled"])
+            self.saved_folder_buttons[key] = button
+
         # Right: preview + backup readiness.
         # The preview is the flexible area. Backup controls and final action buttons
         # keep their requested height so BACK UP & COMPLETE is never clipped on
@@ -788,6 +806,7 @@ class TPSApp(UpdateControls, tk.Tk):
         src = self.source_var.get().strip()
         if not src:
             return
+        self.sd_removal_ready_job = None
         self.set_banner("Scanning source for photos and videos…", BLUE)
         try:
             photos = discover_photos(src)
@@ -1218,6 +1237,8 @@ class TPSApp(UpdateControls, tk.Tk):
             parent=self, icon="question", default="no")
 
     def set_busy(self, busy: bool):
+        if busy:
+            self.sd_removal_ready_job = None
         self.backup_in_progress = busy
         if busy:
             self.backup_btn.state(["disabled"])
@@ -1246,6 +1267,12 @@ class TPSApp(UpdateControls, tk.Tk):
                     self.set_banner(payload, GREEN)
                     self.refresh_history()
                     self.start_pending_dropbox_sync()
+                elif kind == "cleanup_done":
+                    if hasattr(self, "retention_status"): self.retention_status.configure(text=payload)
+                elif kind == "retention_preview":
+                    messagebox.showinfo("Cleanup preview — nothing deleted", payload + "\n\nDropbox originals are freshly checked before any automatic saved-folder deletion.", parent=self)
+                elif kind == "open_folder_error":
+                    messagebox.showwarning("Cannot open saved folder", payload, parent=self)
                 elif kind == "history_error":
                     messagebox.showerror("Could not complete backup", payload, parent=self)
                 elif kind == "dropbox_progress":
@@ -1257,10 +1284,12 @@ class TPSApp(UpdateControls, tk.Tk):
                     if hasattr(self, "backup_status_labels"):
                         self.backup_status_labels[3].configure(text="Cloud backup verified ✓", fg=GREEN)
                     self.refresh_history()
-                    self.set_banner("SAFETY CACHE + 2 NETWORK BACKUPS + DROPBOX VERIFIED ✓", GREEN)
+                    if job_id == self.sd_removal_ready_job and not self.backup_in_progress:
+                        self.set_banner("ALL BACKUPS VERIFIED ✓ — safe to eject and remove the SD card.", GREEN)
                     # If another completed job was queued while this one uploaded,
                     # pick it up automatically after the worker has fully exited.
                     self.after(500, self.start_pending_dropbox_sync)
+                    self.after(1500, self.start_safety_cache_cleanup)
                 elif kind == "dropbox_error":
                     job_id, err = payload
                     if hasattr(self, "backup_status_labels"):
@@ -1388,6 +1417,7 @@ class TPSApp(UpdateControls, tk.Tk):
 
     def reset_import_screen(self, banner_text: str = "Ready — insert an SD card."):
         """Clear only the per-event/import state; keep Admin, Dropbox and system configuration."""
+        self.sd_removal_ready_job = None
         self.thumbnail_generation += 1
         self.thumbnail_images.clear()
         self.photos = []
@@ -1451,45 +1481,72 @@ class TPSApp(UpdateControls, tk.Tk):
 
     def handle_done(self, manifest: dict, emergency: bool):
         self.set_busy(False)
+        self.sd_removal_ready_job = None
+        self.last_completed_manifest = manifest
+        self.refresh_saved_folder_buttons()
         if emergency:
             self.progress["value"] = 100
-            self.set_banner("Emergency backup verified — the normal 2 network backups are still pending. DO NOT clear the SD card.", ORANGE)
-            messagebox.showinfo(
-                "Emergency backup complete",
-                f"{len(manifest['selected_files'])} files were copied and verified to emergency storage.\n\n"
-                "The two normal network backups are still required.\nThe SD card has NOT been deleted.",
-                parent=self,
-            )
+            self.set_banner("Emergency copy only — DO NOT remove or clear the SD card. Main backups are still required.", ORANGE)
+            messagebox.showwarning("Keep the SD card inserted",
+                f"{len(manifest.get('selected_files', []))} files were saved to emergency storage.\n\n"
+                "The two main backups are still required. Do not remove or clear the SD card yet.", parent=self)
             return
-
+        if not card_removal_ready(manifest):
+            self.sd_removal_ready_job = None
+            self.set_banner("Verification is incomplete — keep the SD card inserted.", RED)
+            messagebox.showwarning("Keep the SD card inserted",
+                "The final verification record is incomplete. Do not remove or clear the card. Check Backup History before continuing.", parent=self)
+            return
+        self.sd_removal_ready_job = manifest["job_id"]
+        self.thumbnail_generation += 1  # Stop starting further thumbnail reads from the card.
         self.progress["value"] = 100
         selected_n = len(manifest["selected_files"])
         excluded_n = manifest["excluded_count"]
-        self.set_banner(
-            "3 EXACT COPIES VERIFIED ✓ — local safety cache + Backup 1 + Backup 2. SD card kept.",
-            GREEN,
-        )
-
-        # SD is always retained. Cloud upload can start from the
-        # verified local safety cache without adding read traffic to Backup 1.
+        self.set_banner("MAIN BACKUPS VERIFIED ✓ — safe to eject and remove the SD card. Dropbox uses saved copies.", GREEN)
         if self.dropbox.configured():
             self.start_dropbox_for_job(manifest["job_id"])
-            cloud_note = "Dropbox upload has started from the local safety cache."
+            cloud_note = "Dropbox is uploading or queued from saved copies. It does not need the SD card.\nKeep TPS open while uploads finish."
         else:
-            cloud_note = "Dropbox is not connected; the cloud copy remains queued."
-
+            cloud_note = "Dropbox is not connected; cloud backup is pending. Connect it in Admin to finish. The saved copies do not need the SD card."
         video_note = ""
         if manifest.get("video_count"):
-            video_note = "\nVideos: " + (f"{manifest.get('memories_video_count', 0)} approved clips saved to the Memories video folder; other formats backed up privately." if manifest.get("publish_videos") else "backup only; kept out of Memories.")
-        messagebox.showinfo(
-            "Backup complete — SD retained",
-            f"{selected_n} files (photos/videos) are verified in the local safety cache, Backup 1 and Backup 2.\n"
-            f"{excluded_n} excluded file(s) were not imported.\n\n"
-            f"The SD card originals were retained.\n{cloud_note}{video_note}",
-            parent=self,
-        )
+            path = saved_folders(manifest).get("videos", "")
+            video_note = "\n\nVideos: " + (f"{manifest.get('memories_video_count', 0)} approved clips use the separate Memories video folder; other video formats stay in working storage." if manifest.get("publish_videos") else "backup only, in the working folder.")
+            if path: video_note += " Use Open videos to find them."
+        messagebox.showinfo("Safe to remove SD card",
+            "BACKUP COMPLETE — SAFE TO REMOVE THE SD CARD\n\n"
+            f"{selected_n} selected files are verified in Backup 1, Backup 2 and the local safety copy.\n"
+            "Safely eject the card in Windows, then remove it.\n\n"
+            f"{cloud_note}\n\n"
+            f"{excluded_n} excluded file(s) were not backed up and remain on the card.\n"
+            "The software has not deleted or formatted anything on the card.\n\n"
+            "Lightroom source opens the main originals (Copy 1): use Add in Lightroom.\n"
+            "Export finished edits to Working / Memories (Copy 2), replacing previous exports."
+            + video_note, parent=self)
 
+    def refresh_saved_folder_buttons(self):
+        locations = saved_folders(self.last_completed_manifest)
+        for key, button in getattr(self, "saved_folder_buttons", {}).items():
+            button.state(["!disabled"] if locations.get(key) else ["disabled"])
+        if self.last_completed_manifest:
+            self.saved_job_label.configure(text="Last saved: " + self.last_completed_manifest.get("folder_name", ""))
 
+    def open_saved_folder(self, key, manifest=None):
+        manifest = manifest or self.last_completed_manifest
+        path = saved_folders(manifest).get(key)
+        if not path:
+            messagebox.showinfo("Saved folder", "No verified saved folder is available for this choice yet.", parent=self)
+            return
+        def worker():
+            try:
+                folder = Path(path)
+                if not folder.is_dir():
+                    raise OSError("Saved folder is not currently reachable: " + str(folder))
+                if os.name == "nt": os.startfile(str(folder))
+                else: raise OSError("Open this saved folder in your file manager: " + str(folder))
+            except Exception as exc:
+                self.msg_queue.put(("open_folder_error", str(exc)))
+        threading.Thread(target=worker, daemon=True, name="TPSOpenSavedFolder").start()
 
     def set_banner(self, text: str, color: str):
         bg = "#E7EEE9" if color == GREEN else "#F4EBDD" if color == ORANGE else "#F3E3E3" if color == RED else "#E3ECF0"
@@ -1600,6 +1657,10 @@ class TPSApp(UpdateControls, tk.Tk):
         history_scroll = ttk.Scrollbar(history_wrap, orient="vertical", command=self.history_tree.yview)
         history_scroll.grid(row=0, column=1, sticky="ns")
         self.history_tree.configure(yscrollcommand=history_scroll.set)
+        links = tk.Frame(card, bg=CARD)
+        links.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 12))
+        for key, label in (("backup1", "Lightroom source (selected job)"), ("backup2", "Working / Memories"), ("videos", "Open videos")):
+            ttk.Button(links, text=label, style="FolderLink.TButton", command=lambda k=key: self.open_selected_saved_folder(k)).pack(side="left", padx=(0,6))
 
         self.refresh_history()
 
@@ -1699,6 +1760,7 @@ class TPSApp(UpdateControls, tk.Tk):
 
         filtered.sort(key=self._history_sort_value, reverse=self.history_sort_reverse)
 
+        selected_ids = self.history_tree.selection()
         self.history_tree.delete(*self.history_tree.get_children())
         for row in filtered:
             status = str(row["status"]).replace("_", " ").title()
@@ -1719,6 +1781,8 @@ class TPSApp(UpdateControls, tk.Tk):
                 ),
             )
 
+        keep = [job for job in selected_ids if self.history_tree.exists(job)]
+        if keep: self.history_tree.selection_set(keep)
         if hasattr(self, "history_result_label"):
             self.history_result_label.configure(text=f"{len(filtered)} of {len(rows)} records")
 
@@ -1728,6 +1792,14 @@ class TPSApp(UpdateControls, tk.Tk):
                 if col == self.history_sort_column:
                     arrow = " ▼" if self.history_sort_reverse else " ▲"
                 self.history_tree.heading(col, text=label + arrow, command=lambda c=col: self.sort_history_by(c))
+
+    def open_selected_saved_folder(self, key):
+        selected = self.history_tree.selection()
+        if not selected:
+            messagebox.showinfo("Choose a saved job", "Select a job in Backup History first.", parent=self)
+            return
+        manifest = self.storage.load_manifest(selected[0])
+        if manifest: self.open_saved_folder(key, manifest)
 
     def complete_selected_emergency(self):
         sel = self.history_tree.selection()
@@ -1775,17 +1847,46 @@ class TPSApp(UpdateControls, tk.Tk):
         threading.Thread(target=worker, daemon=True, name="TPSEventLogAutoSync").start()
 
     def start_safety_cache_cleanup(self):
-        """Release only eligible old cache jobs; never touch incomplete/pending safety copies."""
-        if self.closing:
-            return
-
+        """Check periodically and after uploads; skip while other work is running."""
+        if self.closing: return
+        if self.cleanup_after:
+            try: self.after_cancel(self.cleanup_after)
+            except Exception: pass
+        self.cleanup_after = self.after(3600000, self.start_safety_cache_cleanup)
+        if self.cleanup_busy or self.backup_in_progress or (self.dropbox_thread and self.dropbox_thread.is_alive()): return
+        self.cleanup_busy = True
         def worker():
             try:
-                self.engine.cleanup_expired_safety_cache()
-            except Exception:
-                pass
-
+                from .retention import cleanup_saved_copies
+                caches = self.engine.cleanup_expired_safety_cache()
+                files = cleanup_saved_copies(self.engine, self.dropbox)
+                self.msg_queue.put(("cleanup_done", f"Checked: {caches} expired local cache(s), {files} saved file(s) cleared under Admin policy."))
+            except Exception as exc:
+                self.msg_queue.put(("cleanup_done", "Cleanup kept files: " + str(exc)))
+            finally:
+                self.cleanup_busy = False
         threading.Thread(target=worker, daemon=True, name="TPSSafetyCacheCleanup").start()
+
+    def preview_retention(self):
+        try:
+            values = {key: int(var.get()) for key, var in self.admin_retention_vars.items()}
+            if any(not 0 <= n <= 3650 for n in values.values()): raise ValueError()
+        except (ValueError, tk.TclError):
+            messagebox.showwarning("Retention days", "Enter 0–3650 days. Zero means keep indefinitely.", parent=self)
+            return
+        storage = self.storage
+        class PreviewSettings:
+            def get_setting(self, key, default=None): return values.get(key, storage.get_setting(key, default))
+        def worker():
+            from .retention import expired_plan
+            lines = []
+            for row in storage.list_jobs(limit=2000):
+                manifest = storage.load_manifest(row['id'])
+                if manifest:
+                    for plan in expired_plan(PreviewSettings(), manifest):
+                        lines.append(f"{manifest['folder_name']} — {plan['role']}: {len(plan['files'])} files, {human_bytes(plan['bytes'])}")
+            self.msg_queue.put(("retention_preview", "\n".join(lines[:50]) if lines else "No saved media is currently eligible. Pending cloud backups, keep markers, changed locations and untracked files are kept."))
+        threading.Thread(target=worker, daemon=True, name="TPSRetentionPreview").start()
 
     def admin_test_eventlog(self):
         if hasattr(self, "eventlog_admin_status"):
@@ -1835,8 +1936,8 @@ class TPSApp(UpdateControls, tk.Tk):
         self.admin_path_vars = {}
         for r, (key, label) in enumerate([
             ("safety_cache_path", "Local Safety Cache — fixed drive on THIS computer"),
-            ("backup1_path", "Backup 1 — shared/network copy"),
-            ("backup2_path", "Backup 2 — working photos / private video backup"),
+            ("backup1_path", "Main originals / Lightroom source (Copy 1)"),
+            ("backup2_path", "Working / finished photos — LRC export (Copy 2)"),
             ("memories_videos_path", "TPS Memories — finished videos (Yes imports only)"),
             ("emergency_path", "Emergency local backup"),
         ], start=1):
@@ -1892,10 +1993,19 @@ class TPSApp(UpdateControls, tk.Tk):
         tk.Label(syscard, text="Default 2. Other PCs can finish their local safety copy while waiting for a network slot.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=650, justify="left").grid(row=3, column=2, sticky="w", padx=(8,16), pady=7)
 
         tk.Label(syscard, text="Local safety cache retention", bg=CARD, fg=INK, font=("Segoe UI Semibold", 9)).grid(row=4, column=0, sticky="w", padx=16, pady=7)
-        ttk.Spinbox(syscard, from_=1, to=30, textvariable=self.admin_cache_retention_var, width=6, state="readonly").grid(row=4, column=1, sticky="w", padx=8, pady=7)
-        tk.Label(syscard, text="days minimum; cache is released only after Dropbox is also verified.", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=4, column=2, sticky="w", padx=(8,16), pady=7)
+        ttk.Spinbox(syscard, from_=0, to=3650, textvariable=self.admin_cache_retention_var, width=6).grid(row=4, column=1, sticky="w", padx=8, pady=7)
+        tk.Label(syscard, text="days; 0 = keep indefinitely. Requires verified saved copies and Dropbox.", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=4, column=2, sticky="w", padx=(8,16), pady=7)
 
-        tk.Label(syscard, text="SD cards are never cleared by this software. Photographers clear cards manually in the camera.", bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=900, justify="left").grid(row=5, column=0, columnspan=3, sticky="w", padx=16, pady=(7,14))
+        self.admin_retention_vars = {}
+        for row, (key, label) in enumerate((("originals_retention_days", "Main originals retention"), ("working_retention_days", "Working / Memories retention")), start=5):
+            var = tk.IntVar(value=0); self.admin_retention_vars[key] = var
+            tk.Label(syscard, text=label, bg=CARD, fg=INK, font=("Segoe UI Semibold", 9)).grid(row=row, column=0, sticky="w", padx=16, pady=7)
+            ttk.Spinbox(syscard, from_=0, to=3650, textvariable=var, width=6).grid(row=row, column=1, sticky="w", padx=8, pady=7)
+            tk.Label(syscard, text="days; 0 = keep indefinitely (default).", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=row, column=2, sticky="w", padx=(8,16), pady=7)
+        ttk.Button(syscard, text="Preview expired saved files", style="Secondary.TButton", command=self.preview_retention).grid(row=7, column=0, columnspan=2, sticky="w", padx=16, pady=7)
+        self.retention_status = tk.Label(syscard, text="Checks at startup, hourly and after cloud uploads. Only recorded TPS jobs are eligible.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=650, justify="left")
+        self.retention_status.grid(row=7, column=2, sticky="w", padx=(8,16), pady=7)
+        tk.Label(syscard, text="Dropbox holds originals, not finished edits. Working expiry deletes those exports. Put a TPS-KEEP file in an event folder to keep it. SD cards and untracked files are never cleared.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=900, justify="left").grid(row=8, column=0, columnspan=3, sticky="w", padx=16, pady=(7,14))
 
         people = tk.Frame(inner, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         people.grid(row=3, column=0, sticky="ew", pady=(0, 12))
@@ -1960,7 +2070,9 @@ class TPSApp(UpdateControls, tk.Tk):
         if hasattr(self, "admin_network_limit_var"):
             self.admin_network_limit_var.set(int(self.storage.get_setting("network_concurrency_limit", 2) or 2))
         if hasattr(self, "admin_cache_retention_var"):
-            self.admin_cache_retention_var.set(int(self.storage.get_setting("safety_cache_retention_days", 7) or 7))
+            self.admin_cache_retention_var.set(int(self.storage.get_setting("safety_cache_retention_days", 7)))
+        for key, var in getattr(self, "admin_retention_vars", {}).items():
+            var.set(int(self.storage.get_setting(key, 0) or 0))
             self.refresh_dropbox_admin_status()
             self.refresh_eventlog_admin_status()
             self.refresh_reference_sync_status()
@@ -2168,13 +2280,27 @@ class TPSApp(UpdateControls, tk.Tk):
         self._commit_shared_reference_change(old_people, events, old_people, old_events)
 
     def save_admin_settings(self, show_message: bool = True):
+        try:
+            retention = {key: int(var.get()) for key, var in self.admin_retention_vars.items()}
+            cache_days = int(self.admin_cache_retention_var.get())
+            if any(not 0 <= n <= 3650 for n in list(retention.values()) + [cache_days]): raise ValueError()
+        except (ValueError, tk.TclError):
+            messagebox.showwarning("Retention days", "Enter 0–3650 days. Zero means keep indefinitely.", parent=self)
+            return
+        changed = [(key, n) for key, n in retention.items() if n > 0 and n != int(self.storage.get_setting(key, 0) or 0)]
+        if changed and not messagebox.askyesno("Enable saved-file expiry?",
+            "This enables permanent deletion of expired, recorded TPS media after fresh Dropbox verification.\n\n"
+            + "\n".join(("Main originals" if k == "originals_retention_days" else "Working / Memories") + f": {n} days" for k, n in changed)
+            + "\n\nDeleting originals makes Lightroom source files unavailable. Working expiry removes finished exports; Dropbox stores originals only.\nUntracked files, kept jobs and SD cards are excluded. Enable these retention periods?", parent=self, default="no"):
+            return
+        for key, value in retention.items(): self.storage.set_setting(key, value)
         if hasattr(self,"updates_folder"):
             self.storage.set_setting("updates_folder",self.updates_folder.get().strip())
         for key, var in self.admin_path_vars.items():
             self.storage.set_setting(key, var.get().strip())
         self.storage.set_setting("dropbox_app_key", self.dropbox_app_key_var.get().strip())
         self.storage.set_setting("network_concurrency_limit", max(1, min(6, int(self.admin_network_limit_var.get() or 2))))
-        self.storage.set_setting("safety_cache_retention_days", max(1, min(30, int(self.admin_cache_retention_var.get() or 7))))
+        self.storage.set_setting("safety_cache_retention_days", cache_days)
         self.storage.set_setting("delete_after_verified_default", False)
         self.load_reference_data()
         self.refresh_backup_destination_labels()
