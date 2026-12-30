@@ -18,7 +18,7 @@ def start_executable_update_test():
     target=app/APP_EXE;shutil.copyfile(sys.executable,target)
     release=share/'self-test.zip'
     with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED) as z:z.write(sys.executable,APP_EXE)
-    atomic_json(share/FEED_NAME,{'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':'stable','version':'1.4.3','build':BUILD_NUMBER+1,'file':release.name,'bytes':release.stat().st_size,'sha256':digest(release),'notes':'Disposable helper smoke test'})
+    atomic_json(share/FEED_NAME,{'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':'stable','version':'1.4.4','build':BUILD_NUMBER+1,'file':release.name,'bytes':release.stat().st_size,'sha256':digest(release),'notes':'Disposable helper smoke test'})
     stage=stage_update(read_feed(share),state)
     helper,job=prepare_apply(stage,target,parent_pid=os.getpid())
     atomic_json(Path.cwd()/'tps_update_self_test.json',{'result':str(stage/'result.json'),'target':str(target),'expected':digest(sys.executable)})

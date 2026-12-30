@@ -75,38 +75,28 @@ def main() -> None:
         assert sha256_file(b1_file) == expected
         assert sha256_file(b2_file) == expected
 
-        # Deliberately corrupt one network copy without changing its byte count.
-        original_b2 = b2_file.read_bytes()
-        b2_file.write_bytes(b"X" * len(original_b2))
-        try:
-            engine.delete_verified_sources(manifest)
-        except BackupError as exc:
-            assert "SHA-256 mismatch" in str(exc)
-        else:
-            raise AssertionError("SD deletion should have been blocked by a corrupted Backup 2")
-
-        assert source.exists(), "SD original was deleted even though a backup hash was wrong"
-
-        # Restore the verified network copy and prove the final gate now permits deletion.
-        shutil.copyfile(cache_file, b2_file)
-        assert sha256_file(b2_file) == expected
-        engine.delete_verified_sources(manifest)
-        assert not source.exists(), "Verified SD original was not deleted"
-        assert cache_file.exists() and b1_file.exists() and b2_file.exists()
+        # Even a completely verified import can never remove the card original.
+        before = source.read_bytes()
+        for attempt in (manifest, {"selected_files": [], "sd_delete_state": "deleting"}):
+            try:
+                engine.delete_verified_sources(attempt)
+            except BackupError as exc:
+                assert "disabled" in str(exc)
+            else:
+                raise AssertionError("Software card deletion must always be disabled")
+            assert source.read_bytes() == before
+        assert not manifest["sd_deleted"]
+        assert not any(x["stage"] == "sd_delete" for x in storage.get_stage_log(manifest["job_id"]))
         assert sha256_file(cache_file) == expected
         assert sha256_file(b1_file) == expected
         assert sha256_file(b2_file) == expected
-
-        stages = storage.get_stage_log(manifest["job_id"])
-        assert any(x["stage"] == "local_cache" and x["status"] == "verified" for x in stages)
-        assert any(x["stage"] == "sd_delete_gate" and x["status"] == "verified" for x in stages)
 
         try:
             (MANIFEST_DIR / f"{manifest['job_id']}.json").unlink(missing_ok=True)
         except Exception:
             pass
 
-        print("TPS multi-computer safety smoke test OK")
+        print("TPS safety smoke test OK: three saved copies verified; source card kept; deletion API blocked")
 
 
 if __name__ == "__main__":

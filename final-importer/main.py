@@ -70,6 +70,13 @@ if __name__ == "__main__":
         assert app.update_install_button.instate(["disabled"])
         assert __version__ in app.title()
         assert app.updates_folder.get()
+        assert not hasattr(app,"delete_var") and not hasattr(app,"admin_delete_default_var")
+        widgets=[]
+        def collect(widget):
+            for child in widget.winfo_children():
+                widgets.append(child);collect(child)
+        collect(app)
+        assert not any("delete imported" in str(w.cget("text")).lower() for w in widgets if "text" in w.keys())
         assert "tps-ui-check-" in str(app.storage.db_path)
         app.closing=True;app.destroy()
         Path("tps_ui_self_test.txt").write_text("OK familiar Windows UI; visible version; Admin update controls; chat link; disposable settings",encoding="utf-8")

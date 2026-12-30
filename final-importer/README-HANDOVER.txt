@@ -1,4 +1,4 @@
-TPS PHOTO IMPORT & BACKUP v1.4.2
+TPS PHOTO IMPORT & BACKUP v1.4.3
 Baseline: verified v1.4.0 source, commit a252c2738ba1823b2704cf056886b24de45386d8.
 This is a new release using the familiar Import Event / Backup History / Admin UI.
 It is not represented as a recovered exact dev.5 source snapshot.
@@ -7,9 +7,11 @@ Changes: visible version number, Admin development-chat link, periodic notificat
 update checks, explicit Install update control, verified shared-folder packages,
 atomic EXE replacement with rollback, per-user installer with no broad file deletion.
 
-Backup engine, naming, Dropbox, Event Log and reference-sync modules are unchanged
-from the verified source. Existing local cache/network verification and the manual
-SD-deletion confirmation remain. No Lightroom plug-in, source swapping, catalogue
+Dropbox, Event Log and reference-sync modules are unchanged. Import verification
+and naming are retained. SD-card deletion is permanently disabled in the engine,
+and both deletion checkboxes have been removed. Legacy deletion settings are forced
+off. Temporary caches can expire after verified backups without a software SD-clear
+flag; cache paths and the original backup are checked before release. No Lightroom plug-in, source swapping, catalogue
 editing or Memories server is included. Memories reads only the configured finished
 folder; Lightroom normally exports there using matching filenames.
 

@@ -73,6 +73,7 @@ class Storage:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
         self._ensure_defaults()
+        self.set_setting("delete_after_verified_default", False)
 
     @contextmanager
     def connect(self):
@@ -166,6 +167,8 @@ class Storage:
             return default
 
     def set_setting(self, key: str, value: Any) -> None:
+        if key == "delete_after_verified_default":
+            value = False
         with self.connect() as conn:
             conn.execute(
                 "INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

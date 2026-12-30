@@ -15,7 +15,7 @@ publication=root/'Update_Publishing';publication.mkdir(exist_ok=True)
 release=publication/f'TPS.Photo.Import.Update.{__version__}.zip'
 with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED)as z:
     z.write(exe,APP_EXE)
-    z.writestr('RELEASE_NOTES.txt','v'+__version__+' — Familiar importer, visible versions, Admin chat link and manual software updates. No Lightroom plug-in. Backup safety and naming retained.\n')
-notice={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':UPDATE_CHANNEL,'version':__version__,'build':BUILD_NUMBER,'file':release.name,'bytes':release.stat().st_size,'sha256':hashlib.sha256(release.read_bytes()).hexdigest(),'notes':'Familiar importer with version display, Admin development-chat link and notification-only updates. Staff choose Install update. No Lightroom plug-in.'}
+    z.writestr('RELEASE_NOTES.txt','v'+__version__+' — Familiar importer, visible versions, Admin chat link and manual software updates. SD cards kept for manual in-camera clearing. Event Log and backup verification retained.\n')
+notice={'schema':'TPS-PHOTO-IMPORT-UPDATE-1','channel':UPDATE_CHANNEL,'version':__version__,'build':BUILD_NUMBER,'file':release.name,'bytes':release.stat().st_size,'sha256':hashlib.sha256(release.read_bytes()).hexdigest(),'notes':'SD deletion removed from Import and Admin. Cards are kept for manual in-camera clearing. Event Log reporting, backup verification and manual software updates retained.'}
 (publication/FEED_NAME).write_text(json.dumps(notice,indent=2),encoding='utf-8')
 print('Source handover and current release publication files prepared.')

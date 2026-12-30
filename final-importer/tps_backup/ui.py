@@ -600,8 +600,7 @@ class TPSApp(UpdateControls, tk.Tk):
             self.backup_status_labels[i] = status
         ttk.Button(backup, text="Check network now", style="Secondary.TButton", command=self.check_network).grid(row=4, column=0, sticky="ew", padx=14, pady=(6, 7))
 
-        self.delete_var = tk.BooleanVar(value=bool(self.storage.get_setting("delete_after_verified_default", False)))
-        ttk.Checkbutton(backup, text="Delete imported files from SD after final 3-copy verification", variable=self.delete_var).grid(row=5, column=0, sticky="w", padx=14, pady=(0, 5))
+        tk.Label(backup, text="SD card kept — clear it manually in the camera.", bg=CARD, fg=MUTED, font=("Segoe UI", 9)).grid(row=5, column=0, sticky="w", padx=14, pady=(0, 5))
 
         self.folder_preview = tk.Label(backup, text="Folder preview: —", bg=CARD, fg=MUTED, anchor="w", justify="left", font=("Consolas", 8))
         self.folder_preview.grid(row=6, column=0, sticky="ew", padx=14, pady=(0, 5))
@@ -988,7 +987,7 @@ class TPSApp(UpdateControls, tk.Tk):
             initials=self.initials_var.get().strip(), event_name=ev["name"], event_code=ev["code"],
             event_time=self.time_var.get().strip(), guests=guests, issue_type=self.issue_var.get().strip(), notes=self.notes_var.get().strip(),
             source_path=self.source_var.get().strip(), photos=self.photos,
-            delete_after_verified=(self.delete_var.get() and False),  # deletion confirmation happens after 2/2 local completion in UI
+            delete_after_verified=False,  # Cards are cleared manually in the camera only.
         )
 
     def confirm_backup_details(self) -> bool:
@@ -1016,7 +1015,7 @@ class TPSApp(UpdateControls, tk.Tk):
             f"Issue / notes: {notes}\n\n"
             f"Photos selected: {len(selected)}\n"
             f"Photos excluded: {excluded}\n"
-            f"Delete imported SD files after final 3-copy SHA verification: {'Yes — final confirmation will still be required' if self.delete_var.get() else 'No'}\n\n"
+            "SD card: kept unchanged. Clear manually in the camera.\n\n"
             "Proceed with BACK UP & COMPLETE using these details?"
         )
         return messagebox.askyesno("Confirm BACK UP & COMPLETE", summary, parent=self, icon="question")
@@ -1177,11 +1176,6 @@ class TPSApp(UpdateControls, tk.Tk):
                     self.handle_progress(payload)
                 elif kind == "done":
                     self.handle_done(*payload)
-                elif kind == "sd_delete_done":
-                    self.handle_sd_delete_done(payload)
-                elif kind == "sd_delete_error":
-                    manifest, err = payload
-                    self.handle_sd_delete_error(manifest, err)
                 elif kind == "error":
                     self.set_busy(False)
                     self.set_banner("Backup interrupted — originals remain on the SD card.", RED)
@@ -1328,9 +1322,7 @@ class TPSApp(UpdateControls, tk.Tk):
         elif ev.stage == "waiting_network":
             self.set_banner("LOCAL SAFETY COPY VERIFIED ✓ — waiting for an available TPS network slot. Keep the SD card inserted.", ORANGE)
         elif ev.stage == "final_verify":
-            self.set_banner("FINAL THREE-COPY SAFETY CHECK — re-verifying every file before SD deletion.", BLUE)
-        elif ev.stage == "sd_delete":
-            self.set_banner("THREE COPIES VERIFIED ✓ — clearing only the verified imported files from the SD card.", GREEN)
+            self.set_banner("FINAL THREE-COPY SAFETY CHECK — verifying saved photographs. SD card kept.", BLUE)
 
     def reset_import_screen(self, banner_text: str = "Ready — insert an SD card."):
         """Clear only the per-event/import state; keep Admin, Dropbox and system configuration."""
@@ -1393,7 +1385,6 @@ class TPSApp(UpdateControls, tk.Tk):
         self.folder_preview.configure(text="Folder preview: —")
         for label in getattr(self, "backup_status_labels", {}).values():
             label.configure(text="Not checked", fg=MUTED)
-        self.delete_var.set(bool(self.storage.get_setting("delete_after_verified_default", False)))
         self.set_banner(banner_text, GREEN)
 
     def handle_done(self, manifest: dict, emergency: bool):
@@ -1413,46 +1404,11 @@ class TPSApp(UpdateControls, tk.Tk):
         selected_n = len(manifest["selected_files"])
         excluded_n = manifest["excluded_count"]
         self.set_banner(
-            "3 EXACT COPIES VERIFIED ✓ — local safety cache + Backup 1 + Backup 2. Final re-check required before SD deletion.",
+            "3 EXACT COPIES VERIFIED ✓ — local safety cache + Backup 1 + Backup 2. SD card kept.",
             GREEN,
         )
 
-        if self.delete_var.get():
-            yes = messagebox.askyesno(
-                "Final safety check before clearing SD card",
-                f"{selected_n} selected JPEGs currently have THREE exact verified copies:\n\n"
-                "• Local safety cache on this computer\n"
-                "• Backup 1\n"
-                "• Backup 2\n\n"
-                "If you continue, the program will SHA-256 re-read EVERY file in all three copies "
-                "again before deleting the first SD-card original.\n\n"
-                f"Delete ONLY those {selected_n} imported JPEGs after that final verification?\n"
-                f"{excluded_n} excluded file(s) will remain untouched.",
-                parent=self,
-                icon="question",
-            )
-            if yes:
-                self.set_busy(True)
-                self.progress["value"] = 0
-                self.progress_text.configure(text="Starting final three-copy verification…")
-
-                def progress_cb(ev: ProgressEvent):
-                    self.msg_queue.put(("progress", ev))
-
-                def worker():
-                    windows_keep_awake(True)
-                    try:
-                        self.engine.delete_verified_sources(manifest, progress_cb)
-                        self.msg_queue.put(("sd_delete_done", manifest))
-                    except Exception as exc:
-                        self.msg_queue.put(("sd_delete_error", (manifest, str(exc))))
-                    finally:
-                        windows_keep_awake(False)
-
-                threading.Thread(target=worker, daemon=True, name="TPSSafeSDDelete").start()
-                return
-
-        # SD retained, or staff declined deletion. Cloud upload can start from the
+        # SD is always retained. Cloud upload can start from the
         # verified local safety cache without adding read traffic to Backup 1.
         if self.dropbox.configured():
             self.start_dropbox_for_job(manifest["job_id"])
@@ -1468,61 +1424,7 @@ class TPSApp(UpdateControls, tk.Tk):
             parent=self,
         )
 
-    def handle_sd_delete_done(self, manifest: dict):
-        self.set_busy(False)
-        job_id = manifest["job_id"]
-        row = self.storage.get_job(job_id)
-        if row:
-            row["sd_deleted"] = 1
-            row["updated_at"] = __import__("datetime").datetime.now().isoformat()
-            row["error_message"] = None
-            self.storage.upsert_job(row)
 
-        if self.dropbox.configured():
-            self.start_dropbox_for_job(job_id)
-
-        source_root = manifest.get("source_path", self.source_var.get().strip())
-        ejected, eject_message = windows_eject_removable_drive(source_root)
-        if ejected:
-            self.reset_import_screen("IMPORT COMPLETE ✓ — 3 copies verified, SD cleared and ejected. Ready for the next card.")
-            self.after(250, self.auto_check_connections_on_load)
-        else:
-            self.reset_import_screen("IMPORT COMPLETE ✓ — 3 copies verified. Remove the SD card manually.")
-            self.after(250, self.auto_check_connections_on_load)
-            messagebox.showwarning(
-                "Remove SD card manually",
-                "The imported files were cleared only after the final three-copy SHA-256 verification, "
-                "but Windows could not automatically eject the card:\n\n"
-                f"{eject_message}\n\n"
-                "The system has reset for the next event. Remove this card manually before inserting another.",
-                parent=self,
-            )
-
-    def handle_sd_delete_error(self, manifest: dict, err: str):
-        self.set_busy(False)
-        job_id = manifest.get("job_id", "")
-        # Cloud remains safe to start from the verified local cache even when SD
-        # deletion was blocked or interrupted.
-        if job_id and self.dropbox.configured():
-            self.start_dropbox_for_job(job_id)
-
-        deleted_count = len(manifest.get("sd_deleted_files", []))
-        if deleted_count:
-            detail = (
-                f"SD deletion stopped after {deleted_count} imported file(s) had been removed. "
-                "Before deletion began, every one of those files had been SHA-256 verified in the "
-                "local safety cache, Backup 1 and Backup 2."
-            )
-        else:
-            detail = "No SD-card originals were deleted because the final safety gate did not complete."
-
-        self.set_banner("SD CLEARING STOPPED — keep the card inserted and review the message.", RED)
-        messagebox.showerror(
-            "SD clearing stopped safely",
-            f"{detail}\n\n{err}\n\n"
-            "Do not format or reuse this card until the job has been reviewed.",
-            parent=self,
-        )
 
     def set_banner(self, text: str, color: str):
         bg = "#E7EEE9" if color == GREEN else "#F4EBDD" if color == ORANGE else "#F3E3E3" if color == RED else "#E3ECF0"
@@ -1925,9 +1827,7 @@ class TPSApp(UpdateControls, tk.Tk):
         ttk.Spinbox(syscard, from_=1, to=30, textvariable=self.admin_cache_retention_var, width=6, state="readonly").grid(row=4, column=1, sticky="w", padx=8, pady=7)
         tk.Label(syscard, text="days minimum; cache is released only after Dropbox is also verified.", bg=CARD, fg=MUTED, font=("Segoe UI", 8)).grid(row=4, column=2, sticky="w", padx=(8,16), pady=7)
 
-        self.admin_delete_default_var = tk.BooleanVar()
-        ttk.Checkbutton(syscard, text="Pre-select 'Delete imported SD files after final 3-copy verification'", variable=self.admin_delete_default_var).grid(row=5, column=0, columnspan=3, sticky="w", padx=16, pady=(7,4))
-        tk.Label(syscard, text="Deletion is blocked unless the local safety cache, Backup 1 and Backup 2 are all SHA-256 verified again immediately before clearing the card.", bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=900, justify="left").grid(row=6, column=0, columnspan=3, sticky="w", padx=16, pady=(0,14))
+        tk.Label(syscard, text="SD cards are never cleared by this software. Photographers clear cards manually in the camera.", bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=900, justify="left").grid(row=5, column=0, columnspan=3, sticky="w", padx=16, pady=(7,14))
 
         people = tk.Frame(inner, bg=CARD, highlightbackground=LINE, highlightthickness=1)
         people.grid(row=3, column=0, sticky="ew", pady=(0, 12))
@@ -1988,9 +1888,7 @@ class TPSApp(UpdateControls, tk.Tk):
     def load_admin_settings(self):
         for key, var in getattr(self, "admin_path_vars", {}).items():
             var.set(self.storage.get_setting(key, ""))
-        if hasattr(self, "admin_delete_default_var"):
-            self.admin_delete_default_var.set(bool(self.storage.get_setting("delete_after_verified_default", False)))
-            self.dropbox_app_key_var.set(self.storage.get_setting("dropbox_app_key", ""))
+        self.dropbox_app_key_var.set(self.storage.get_setting("dropbox_app_key", ""))
         if hasattr(self, "admin_network_limit_var"):
             self.admin_network_limit_var.set(int(self.storage.get_setting("network_concurrency_limit", 2) or 2))
         if hasattr(self, "admin_cache_retention_var"):
@@ -2209,8 +2107,7 @@ class TPSApp(UpdateControls, tk.Tk):
         self.storage.set_setting("dropbox_app_key", self.dropbox_app_key_var.get().strip())
         self.storage.set_setting("network_concurrency_limit", max(1, min(6, int(self.admin_network_limit_var.get() or 2))))
         self.storage.set_setting("safety_cache_retention_days", max(1, min(30, int(self.admin_cache_retention_var.get() or 7))))
-        self.storage.set_setting("delete_after_verified_default", bool(self.admin_delete_default_var.get()))
-        self.delete_var.set(bool(self.admin_delete_default_var.get()))
+        self.storage.set_setting("delete_after_verified_default", False)
         self.load_reference_data()
         self.refresh_backup_destination_labels()
         if show_message:
