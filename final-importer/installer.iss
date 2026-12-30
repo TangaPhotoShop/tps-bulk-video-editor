@@ -55,15 +55,15 @@ const
 
 function FindWindowExW(Parent, AfterWindow: HWND; ClassName, WindowName: String): HWND;
   external 'FindWindowExW@user32.dll stdcall';
-function SendMessageTimeoutW(Window: HWND; Msg: Cardinal; WParam: WPARAM;
-  LParam: LPARAM; Flags, Timeout: Cardinal; var Reply: LRESULT): LRESULT;
+function SendMessageTimeoutW(Window: HWND; Msg: Cardinal; WParam: LongWord;
+  LParam: LongInt; Flags, Timeout: Cardinal; var Reply: LongWord): LongWord;
   external 'SendMessageTimeoutW@user32.dll stdcall';
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Window, NextWindow: HWND;
   MessageId: Cardinal;
-  Reply: LRESULT;
+  Reply: LongWord;
   Busy: Boolean;
   Attempts: Integer;
 begin
